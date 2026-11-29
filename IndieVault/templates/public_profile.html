@@ -42,6 +42,7 @@
                 {% endwith %}
 
                 <h2 class="profile-name" id="profile-name">{{ profile_user|display_name }}</h2>
+                <p class="profile-rank">{% rank_badge profile_user %}</p>
                 <p class="profile-handle">@{{ profile_user.username }}</p>
 
                 {% if profile.bio %}

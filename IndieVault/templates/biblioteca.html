@@ -1,4 +1,5 @@
 {% extends 'base.html' %}
+{% load indievault_tags %}
 
 {% block title %}Mi biblioteca · IndieVault{% endblock %}
 {% block body_class %}library-page{% endblock %}
@@ -8,6 +9,10 @@
         <p class="eyebrow library">Ruta 02 · Coleccionar</p>
         <h1 id="page-title">Tu biblioteca, <span class="lilac">a tu manera</span></h1>
         <p class="hero-copy">Un rincón propio para reunir los juegos que te gustan y los que quieres probar.</p>
+        <div class="library-rank">
+            <p class="library-rank-name">{{ user|display_name }} {% rank_badge user %}</p>
+            {% rank_progress user %}
+        </div>
     </section>
 
     <section class="page-shell library" aria-labelledby="biblioteca-title">

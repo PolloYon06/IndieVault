@@ -1,0 +1,42 @@
+{% comment %}
+    Botón de guardar/quitar de la biblioteca (la persona debe ser un jugador).
+
+    Parámetros:
+        game     juego
+        saved    True si ya está en la biblioteca
+        variant  'corner' (botón redondo), 'peek' (panel al pasar el cursor)
+                 o 'side' (botón grande de la ficha)
+
+    Sin JavaScript funciona como un formulario normal. Con JavaScript
+    (library-toggle.js) se envía con fetch y se actualiza sin recargar. Los
+    textos del estado contrario viven en el JS para no duplicarlos en el HTML.
+{% endcomment %}
+<form class="library-toggle library-toggle-{{ variant }}{% if variant == 'corner' %} quick-action{% endif %}"
+      method="post"
+      action="{% if saved %}{% url 'remove_from_library' game.id %}{% else %}{% url 'add_to_library' game.id %}{% endif %}"
+      data-library-toggle
+      data-variant="{{ variant }}"
+      data-game-id="{{ game.id }}"
+      data-title="{{ game.title }}"
+      data-state="{% if saved %}in{% else %}out{% endif %}">
+    {% csrf_token %}
+    {% if variant == 'corner' %}
+        {% if saved %}
+            <button class="in-library" type="submit" title="Quitar de la biblioteca" aria-label="Quitar de la biblioteca: {{ game.title }}">✓</button>
+        {% else %}
+            <button type="submit" title="Añadir a biblioteca" aria-label="Añadir a biblioteca: {{ game.title }}">+</button>
+        {% endif %}
+    {% elif variant == 'peek' %}
+        {% if saved %}
+            <button class="peek-save in-library" type="submit" aria-label="Quitar de la biblioteca: {{ game.title }}">✓ Guardado · Quitar</button>
+        {% else %}
+            <button class="peek-save" type="submit" aria-label="Añadir a biblioteca: {{ game.title }}">+ Guardar</button>
+        {% endif %}
+    {% else %}
+        {% if saved %}
+            <button class="button remove in-library" type="submit">Quitar de la biblioteca</button>
+        {% else %}
+            <button class="button add" type="submit">Guardar en Biblioteca</button>
+        {% endif %}
+    {% endif %}
+</form>

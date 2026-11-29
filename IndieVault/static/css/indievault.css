@@ -3979,3 +3979,435 @@ a.panel-row-title:hover { color: var(--lime); }
 }
 
 
+
+
+/* ==========================================================================
+   Tarjetas interactivas, ficha de dos columnas y rangos comunitarios
+   ========================================================================== */
+
+/* Color de acento de la persona (el de /apariencia/) para los nuevos bloques. */
+body { --accent: var(--lime); }
+
+/* --- Tarjeta de juego ---------------------------------------------------- */
+
+.game-card {
+    position: relative;
+    transition: transform 220ms cubic-bezier(0.2, 0.7, 0.2, 1), border-color 220ms ease, box-shadow 220ms ease;
+}
+
+.game-card:hover,
+.game-card:focus-within {
+    transform: translateY(-4px);
+    border-color: rgba(var(--accent-rgb), 0.55);
+    box-shadow:
+        0 18px 40px rgba(0, 0, 0, 0.3),
+        0 0 0 1px rgba(var(--accent-rgb), 0.28),
+        0 0 28px rgba(var(--accent-rgb), 0.16);
+}
+
+/* Todas las portadas comparten proporción, sea cual sea el arte de origen. */
+.card-cover { aspect-ratio: 3 / 4; }
+.card-cover .cover-art { width: 100%; height: 100%; object-fit: cover; }
+
+/* Panel de acción rápida: está fuera del enlace para poder llevar un botón. */
+.card-peek {
+    position: absolute;
+    inset: auto 0 0;
+    z-index: 2;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    padding: 56px 14px 14px;
+    background: linear-gradient(to top, rgba(6, 7, 14, 0.96) 55%, rgba(6, 7, 14, 0));
+    color: #fff;
+    opacity: 0;
+    transform: translateY(10px);
+    transition: opacity 220ms ease, transform 220ms ease;
+    pointer-events: none;
+}
+
+.game-card:hover .card-peek,
+.game-card:focus-within .card-peek {
+    opacity: 1;
+    transform: none;
+}
+
+/* Los clics sobre el texto atraviesan el panel hasta el enlace de la portada. */
+.card-peek .library-toggle { pointer-events: auto; }
+
+.card-approval {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    align-self: flex-start;
+    margin-top: 4px;
+    padding: 3px 9px;
+    border: 1px solid rgba(var(--accent-rgb), 0.5);
+    border-radius: 999px;
+    background: rgba(var(--accent-rgb), 0.14);
+    color: #fff;
+    font-size: 0.74rem;
+    font-weight: 700;
+}
+
+.card-approval-empty {
+    border-color: rgba(255, 255, 255, 0.2);
+    background: transparent;
+    color: rgba(255, 255, 255, 0.65);
+    font-weight: 500;
+}
+
+.card-synopsis {
+    display: -webkit-box;
+    margin: 4px 0 6px;
+    overflow: hidden;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    line-clamp: 2;
+    color: rgba(255, 255, 255, 0.82);
+    font-size: 0.78rem;
+    line-height: 1.4;
+}
+
+.library-toggle { margin: 0; }
+.library-toggle.is-busy button { opacity: 0.6; cursor: progress; }
+
+.peek-save {
+    width: 100%;
+    padding: 9px 12px;
+    border: 1px solid var(--accent);
+    border-radius: 10px;
+    background: rgba(var(--accent-rgb), 0.16);
+    color: #fff;
+    font: inherit;
+    font-size: 0.8rem;
+    font-weight: 700;
+    cursor: pointer;
+    transition: background-color 160ms ease, color 160ms ease, transform 160ms ease;
+}
+
+.peek-save:hover,
+.peek-save:focus-visible {
+    background: var(--accent);
+    color: var(--accent-ink);
+}
+
+.peek-save.in-library {
+    background: var(--accent);
+    color: var(--accent-ink);
+}
+
+.peek-save.in-library:hover { background: #ff6b6b; border-color: #ff6b6b; color: #1a0808; }
+
+/* En pantallas táctiles no hay hover: el panel queda siempre a la vista. */
+@media (hover: none) {
+    .card-peek { display: none; }
+}
+
+/* --- Aviso flotante (toast) ---------------------------------------------- */
+
+.toast-stack {
+    position: fixed;
+    right: 20px;
+    bottom: 20px;
+    z-index: 1000;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    max-width: min(360px, calc(100vw - 40px));
+    pointer-events: none;
+}
+
+.toast {
+    margin: 0;
+    padding: 12px 16px;
+    border: 1px solid var(--line);
+    border-left: 3px solid var(--accent);
+    border-radius: 12px;
+    background: var(--panel);
+    box-shadow: 0 14px 34px rgba(0, 0, 0, 0.35);
+    color: var(--ink);
+    font-size: 0.86rem;
+    opacity: 0;
+    transform: translateY(8px);
+    transition: opacity 240ms ease, transform 240ms ease;
+}
+
+.toast.is-visible { opacity: 1; transform: none; }
+.toast-error { border-left-color: #ff6b6b; }
+
+/* --- Ficha del juego: dos columnas --------------------------------------- */
+
+.detail-v2 { padding-bottom: clamp(40px, 6vw, 72px); }
+
+.detail-v2 .detail-head,
+.detail-v2 .detail-grid {
+    width: min(1180px, calc(100% - 48px));
+    margin-inline: auto;
+}
+
+.detail-v2 .back-link { display: block; width: min(1180px, calc(100% - 48px)); margin-inline: auto; }
+
+.detail-head h1 {
+    margin: 0 0 6px;
+    font-size: clamp(1.9rem, 4.5vw, 3rem);
+    letter-spacing: -0.055em;
+}
+
+.detail-grid {
+    display: grid;
+    grid-template-columns: minmax(0, 68fr) minmax(0, 32fr);
+    gap: clamp(22px, 3vw, 40px);
+    align-items: start;
+    margin-top: 28px;
+}
+
+.detail-main { display: flex; flex-direction: column; gap: 32px; min-width: 0; }
+
+.detail-side {
+    position: sticky;
+    top: 92px;
+    align-self: start;
+}
+
+.detail-side-card {
+    padding: 22px;
+    border: 1px solid var(--line);
+    border-radius: 20px;
+    background: var(--panel);
+    box-shadow: 0 18px 44px rgba(0, 0, 0, 0.22);
+}
+
+.detail-side .detail-price { margin-bottom: 16px; font-size: 1.8rem; }
+
+.detail-side .detail-actions { display: flex; flex-direction: column; gap: 10px; }
+.detail-side .detail-actions .button,
+.detail-side .library-toggle-side button { width: 100%; justify-content: center; text-align: center; }
+.detail-side .library-toggle-side { margin: 0; }
+
+.steam-button {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 10px;
+    border: 0;
+    background: linear-gradient(135deg, #1b6fa8, #2a475e);
+    color: #fff;
+    font-weight: 800;
+    box-shadow: 0 10px 26px rgba(27, 111, 168, 0.35);
+    transition: transform 160ms ease, box-shadow 160ms ease, filter 160ms ease;
+}
+
+.steam-button:hover {
+    background: linear-gradient(135deg, #2386cc, #34607f);
+    transform: translateY(-2px);
+    box-shadow: 0 14px 32px rgba(27, 111, 168, 0.5);
+}
+
+.detail-side-label {
+    margin: 0 0 8px;
+    color: var(--muted);
+    font-size: 0.72rem;
+    font-weight: 700;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+}
+
+.side-rating,
+.detail-side-tags {
+    margin-top: 20px;
+    padding-top: 18px;
+    border-top: 1px solid var(--line);
+}
+
+.side-rating-score { margin: 0 0 4px; font-weight: 700; }
+.side-rating-approval { margin: 0 0 8px; color: var(--lime); font-size: 0.86rem; font-weight: 700; }
+.side-rating-link { color: var(--muted); font-size: 0.8rem; }
+.side-rating-link:hover { color: var(--lime); }
+
+.tag-link {
+    text-decoration: none;
+    transition: border-color 160ms ease, color 160ms ease, background-color 160ms ease;
+}
+
+.tag-link:hover {
+    border-color: rgba(var(--accent-rgb), 0.6);
+    background: rgba(var(--accent-rgb), 0.1);
+    color: var(--lime);
+}
+
+/* Galería */
+
+.detail-gallery { display: flex; flex-direction: column; gap: 12px; }
+
+.detail-gallery-stage {
+    position: relative;
+    aspect-ratio: 16 / 9;
+    overflow: hidden;
+    border: 1px solid var(--line);
+    border-radius: 20px;
+    background: var(--tint, linear-gradient(150deg, rgba(var(--accent-rgb), 0.22), transparent 70%));
+    box-shadow: 0 24px 60px rgba(0, 0, 0, 0.3);
+}
+
+.detail-gallery-stage .cover-fallback { font-size: clamp(2.6rem, 6vw, 4.5rem); }
+
+.detail-gallery-main {
+    position: absolute;
+    inset: 0;
+    z-index: 1;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+}
+
+.detail-gallery-thumbs { display: flex; gap: 10px; flex-wrap: wrap; }
+
+.detail-thumb {
+    width: 112px;
+    aspect-ratio: 16 / 9;
+    padding: 0;
+    overflow: hidden;
+    border: 2px solid transparent;
+    border-radius: 10px;
+    background: var(--panel);
+    cursor: pointer;
+    opacity: 0.7;
+    transition: opacity 160ms ease, border-color 160ms ease, transform 160ms ease;
+}
+
+.detail-thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.detail-thumb:hover { opacity: 1; transform: translateY(-2px); }
+.detail-thumb.is-active { border-color: var(--accent); opacity: 1; }
+
+/* Bloques de la columna principal */
+
+.detail-block-title { margin: 0 0 12px; font-size: 1.25rem; letter-spacing: -0.03em; }
+.detail-block .detail-description p { margin: 0 0 1em; line-height: 1.7; }
+
+/* Las secciones reutilizadas ya no necesitan el ancho de página completo. */
+.detail-main .page-shell,
+.detail-main .detail-block {
+    width: auto;
+    max-width: none;
+    margin: 0;
+    padding: 0;
+}
+
+.detail-main .review-list { display: grid; gap: 12px; }
+
+.similar-games { padding-top: 8px; padding-bottom: clamp(48px, 7vw, 88px); }
+
+.similar-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+
+@media (max-width: 1000px) {
+    .similar-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+
+@media (max-width: 900px) {
+    .detail-grid { grid-template-columns: 1fr; }
+    .detail-side { position: static; order: -1; }
+    .detail-v2 .detail-head,
+    .detail-v2 .detail-grid,
+    .detail-v2 .back-link { width: calc(100% - 32px); }
+}
+
+@media (max-width: 480px) {
+    .similar-grid { grid-template-columns: 1fr; }
+    .detail-thumb { width: calc(50% - 5px); }
+}
+
+/* --- Rangos comunitarios -------------------------------------------------- */
+
+.rank-badge {
+    --rank-rgb: 160, 160, 175;
+    display: inline-flex;
+    align-items: center;
+    padding: 2px 9px;
+    border: 1px solid rgba(var(--rank-rgb), 0.55);
+    border-radius: 999px;
+    background: rgba(var(--rank-rgb), 0.14);
+    color: rgb(var(--rank-rgb));
+    font-size: 0.68rem;
+    font-weight: 800;
+    letter-spacing: 0.04em;
+    line-height: 1.5;
+    text-transform: uppercase;
+    white-space: nowrap;
+    vertical-align: middle;
+}
+
+.rank-novato { --rank-rgb: 160, 160, 175; }
+.rank-explorador { --rank-rgb: 56, 189, 248; }
+.rank-veterano { --rank-rgb: var(--accent-rgb); }
+.rank-cazajoyas { --rank-rgb: 251, 191, 36; }
+.rank-leyenda { --rank-rgb: 255, 214, 102; }
+
+/* Veterano usa el acento de la persona, igual que el resto de la interfaz. */
+.rank-badge.rank-veterano { color: var(--lime); }
+
+.rank-badge.rank-leyenda {
+    border-color: rgba(255, 214, 102, 0.9);
+    background: linear-gradient(110deg, rgba(255, 214, 102, 0.28), rgba(255, 160, 60, 0.18));
+    box-shadow: 0 0 12px rgba(255, 214, 102, 0.45);
+    animation: rank-glow 3.2s ease-in-out infinite;
+}
+
+@keyframes rank-glow {
+    0%, 100% { box-shadow: 0 0 8px rgba(255, 214, 102, 0.3); }
+    50% { box-shadow: 0 0 16px rgba(255, 214, 102, 0.65); }
+}
+
+:root[data-theme="light"] .rank-novato { --rank-rgb: 98, 98, 112; }
+:root[data-theme="light"] .rank-explorador { --rank-rgb: 3, 105, 161; }
+:root[data-theme="light"] .rank-cazajoyas { --rank-rgb: 161, 98, 7; }
+:root[data-theme="light"] .rank-leyenda { --rank-rgb: 180, 83, 9; }
+
+@media (prefers-reduced-motion: reduce) {
+    .rank-badge.rank-leyenda { animation: none; }
+    .game-card, .card-peek, .toast { transition: none; }
+}
+
+.profile-rank { margin: 4px 0 12px; }
+
+.rank-progress {
+    margin: 14px 0;
+    padding: 14px 16px;
+    border: 1px solid var(--line);
+    border-radius: 14px;
+    background: rgba(var(--rank-rgb, 160, 160, 175), 0.06);
+    text-align: left;
+}
+
+.rank-progress-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    margin-bottom: 10px;
+}
+
+.rank-progress-count { color: var(--muted); font-size: 0.78rem; font-weight: 700; }
+
+.rank-progress-track {
+    height: 8px;
+    overflow: hidden;
+    border-radius: 999px;
+    background: rgba(255, 255, 255, 0.08);
+}
+
+:root[data-theme="light"] .rank-progress-track { background: rgba(0, 0, 0, 0.08); }
+
+.rank-progress-fill {
+    display: block;
+    height: 100%;
+    border-radius: inherit;
+    background: rgb(var(--rank-rgb, 160, 160, 175));
+    transition: width 500ms ease;
+}
+
+.rank-progress-note { margin: 10px 0 2px; font-size: 0.84rem; }
+.rank-progress-hint { margin: 0; color: var(--muted); font-size: 0.72rem; }
+
+.library-rank { max-width: 460px; margin: 22px auto 0; }
+.library-rank-name { margin: 0 0 4px; font-weight: 700; }

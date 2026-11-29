@@ -59,6 +59,7 @@
                             {% endif %}
                         {% endwith %}
                         <span>{{ item.user|display_name }}</span>
+                        {% rank_badge item.user %}
                     </a>
                     <span class="rating-stars" aria-label="{{ item.rating }} de 5 estrellas">{{ item.rating_stars }}</span>
                 </div>

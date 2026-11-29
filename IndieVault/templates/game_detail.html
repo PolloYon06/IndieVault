@@ -4,7 +4,7 @@
 {% block title %}{{ game.title }} · IndieVault{% endblock %}
 
 {% block content %}
-    <section class="detail" aria-labelledby="detail-title">
+    <section class="detail detail-v2" aria-labelledby="detail-title">
         <div class="detail-glow" aria-hidden="true" style="--tint: {{ game|cover_tint }}">
             {% with art=game|steam_cover:'header' %}
                 {% if art %}
@@ -15,120 +15,164 @@
 
         <a class="back-link" href="{% url 'explorar' %}">← Volver a Explorar</a>
 
-        <div class="detail-layout">
-            <div class="detail-cover" style="--tint: {{ game|cover_tint }}">
-                {% include 'partials/_cover_media.html' with game=game asset_size='portrait' cover_loading='eager' %}
-            </div>
-            <div class="detail-info">
-                <h1 id="detail-title">{{ game.title }}</h1>
-                <p class="detail-studio">{% if game.studio %}{{ game.studio }}{% endif %}{% if game.year %} · {{ game.year }}{% endif %}</p>
-                {% if game.publisher %}
-                    <p class="detail-publisher"><span class="badge lilac">Publicado en IndieVault · {{ game.publisher.studio_name }}</span>{% if game.publisher.is_verified %} <span class="badge ok">✓ Estudio verificado</span>{% endif %}</p>
-                {% endif %}
-                <p class="detail-price{% if game.is_free %} free{% endif %}">
-                    {% if game.is_free %}Gratis{% else %}${{ game.price|stringformat:'.2f' }}{% endif %}
-                    {% if rating_count %} · <span class="rating-stars">★ {{ rating_avg|floatformat:1 }}</span> <span class="muted">({{ rating_count }})</span>{% endif %}
-                </p>
-                {% if game.description %}
-                    <p class="detail-description">{{ game.description }}</p>
-                {% else %}
-                    <p class="detail-description detail-description-empty">Todavía no hay una descripción de este juego. Los datos del catálogo se importaron de Steam y el equipo los irá completando desde el panel.</p>
-                {% endif %}
-                <div class="tags detail-tags">
-                    {% for tag in game.genre_list %}<span class="tag">{{ tag }}</span>{% endfor %}
-                </div>
+        <header class="detail-head">
+            <h1 id="detail-title">{{ game.title }}</h1>
+            <p class="detail-studio">{% if game.studio %}{{ game.studio }}{% endif %}{% if game.year %} · {{ game.year }}{% endif %}</p>
+            {% if game.publisher %}
+                <p class="detail-publisher"><span class="badge lilac">Publicado en IndieVault · {{ game.publisher.studio_name }}</span>{% if game.publisher.is_verified %} <span class="badge ok">✓ Estudio verificado</span>{% endif %}</p>
+            {% endif %}
+        </header>
 
-                <div class="detail-actions">
-                    {% if user.is_staff %}
-                        <a class="button ghost" href="{% url 'panel_game_edit' game.id %}">Editar en el panel</a>
-                    {% elif user.is_authenticated %}
-                        {% if in_library %}
-                            <form class="library-action" method="post" action="{% url 'remove_from_library' game.id %}">
-                                {% csrf_token %}
-                                <button class="button remove" type="submit">Quitar de la biblioteca</button>
-                            </form>
-                        {% else %}
-                            <form class="library-action" method="post" action="{% url 'add_to_library' game.id %}">
-                                {% csrf_token %}
-                                <button class="button add" type="submit">Añadir a la biblioteca</button>
-                            </form>
+        <div class="detail-grid">
+            <div class="detail-main">
+                {# Galería: portada principal y miniaturas intercambiables. #}
+                {% with gallery=game|game_gallery %}
+                    <div class="detail-gallery" data-gallery style="--tint: {{ game|cover_tint }}">
+                        <div class="detail-gallery-stage">
+                            <span class="cover-fallback" aria-hidden="true">{{ game|cover_initials }}</span>
+                            {% if gallery %}
+                                <img class="detail-gallery-main" data-gallery-main src="{{ gallery.0.url }}" alt="{{ gallery.0.label }} de {{ game.title }}" loading="eager" decoding="async" onerror="this.remove()">
+                            {% endif %}
+                        </div>
+                        {% if gallery %}
+                            <div class="detail-gallery-thumbs" role="group" aria-label="Imágenes de {{ game.title }}">
+                                {% for item in gallery %}
+                                    <button class="detail-thumb{% if forloop.first %} is-active{% endif %}" type="button"
+                                            data-gallery-thumb="{{ item.url }}" data-gallery-label="{{ item.label }} de {{ game.title }}"
+                                            aria-pressed="{% if forloop.first %}true{% else %}false{% endif %}"
+                                            aria-label="Ver {{ item.label|lower }}">
+                                        <img src="{{ item.url }}" alt="" loading="lazy" decoding="async" onerror="this.closest('button').remove()">
+                                    </button>
+                                {% endfor %}
+                            </div>
                         {% endif %}
+                    </div>
+                {% endwith %}
+
+                <section class="detail-block" aria-labelledby="synopsis-title">
+                    <h2 id="synopsis-title" class="detail-block-title">Sinopsis</h2>
+                    {% if game.description %}
+                        <div class="detail-description">{{ game.description|linebreaks }}</div>
                     {% else %}
-                        <a class="button add" href="{% url 'login' %}?next={{ request.get_full_path|urlencode }}">Inicia sesión para guardar</a>
+                        <p class="detail-description detail-description-empty">Todavía no hay una descripción de este juego. Los datos del catálogo se importaron de Steam y el equipo los irá completando desde el panel.</p>
+                    {% endif %}
+                </section>
+
+                {% include 'partials/_game_ratings.html' %}
+
+                <section class="detail-block game-community-preview" aria-labelledby="community-title">
+                    <div class="section-head">
+                        <div>
+                            <p class="eyebrow">Comunidad</p>
+                            <h2 id="community-title">Habla de {{ game.title }}</h2>
+                            <p class="section-note">
+                                {{ discussion_count }} tema{{ discussion_count|pluralize }} en el foro del juego.
+                            </p>
+                        </div>
+                        <div class="section-actions">
+                            <a class="button ghost small" href="{% url 'game_community' game.slug %}">Ver o debatir en comunidad ({{ discussion_count }} tema{{ discussion_count|pluralize }})</a>
+                            {% if user.is_authenticated %}
+                                <a class="button small" href="{% url 'game_discussion_create' game.slug %}">Nuevo tema</a>
+                            {% else %}
+                                <a class="button small" href="{% url 'login' %}?next={{ request.get_full_path|urlencode }}">Inicia sesión para participar</a>
+                            {% endif %}
+                        </div>
+                    </div>
+
+                    <div class="community-preview-grid">
+                        <div class="community-preview-column">
+                            <h3 class="community-preview-title">Temas recientes</h3>
+                            {% for thread in discussions %}
+                                <article class="thread-mini">
+                                    <div class="thread-badges">
+                                        <span class="badge">{{ thread.get_category_display }}</span>
+                                    </div>
+                                    <a class="thread-mini-title" href="{{ thread.get_absolute_url }}">{{ thread.title }}</a>
+                                    <p class="thread-mini-meta">
+                                        {{ thread.author|display_name }} {% rank_badge thread.author %} · {{ thread.created_at|date:"d M Y" }}
+                                        · {{ thread.reply_count }} comentario{{ thread.reply_count|pluralize }}
+                                    </p>
+                                </article>
+                            {% empty %}
+                                <p class="community-empty">Todavía no hay temas. Abre el primero.</p>
+                            {% endfor %}
+                        </div>
+
+                        <div class="community-preview-column">
+                            <h3 class="community-preview-title">Últimos comentarios</h3>
+                            {% for reply in recent_replies %}
+                                <article class="comment-mini">
+                                    <p class="comment-mini-body">{{ reply.body|truncatechars:130 }}</p>
+                                    <p class="thread-mini-meta">
+                                        {{ reply.author|display_name }} {% rank_badge reply.author %}
+                                        {% if game.publisher and reply.author_id == game.publisher.user_id %}
+                                            <span class="badge ok">✓ Desarrollador oficial</span>
+                                        {% endif %}
+                                        en
+                                        <a href="{{ reply.discussion.get_absolute_url }}">{{ reply.discussion.title|truncatechars:42 }}</a>
+                                        · {{ reply.created_at|date:"d M Y" }}
+                                    </p>
+                                </article>
+                            {% empty %}
+                                <p class="community-empty">Sin comentarios todavía.</p>
+                            {% endfor %}
+                        </div>
+                    </div>
+                </section>
+            </div>
+
+            <aside class="detail-side" aria-label="Acciones y datos de {{ game.title }}">
+                <div class="detail-side-card">
+                    <p class="detail-price{% if game.is_free %} free{% endif %}">
+                        {% if game.is_free %}Gratis{% else %}${{ game.price|stringformat:'.2f' }}{% endif %}
+                    </p>
+
+                    <div class="detail-actions">
+                        {% with store=game|steam_store_url %}
+                            {% if store %}
+                                <a class="button steam-button" href="{{ store }}" target="_blank" rel="noopener noreferrer">
+                                    <svg class="steam-icon" viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" focusable="false"><path fill="currentColor" d="M12 0C5.6 0 .4 4.9 0 11.1l6.4 2.7a3.4 3.4 0 0 1 1.9-.6h.2l2.9-4.1v-.1a4.5 4.5 0 1 1 4.5 4.5h-.1l-4.1 2.9v.2a3.4 3.4 0 0 1-6.7.7L.3 15A12 12 0 1 0 12 0Zm-4.4 18.2-1.5-.6a2.6 2.6 0 0 0 4.9-.6 2.6 2.6 0 0 0-2.6-2.6c-.2 0-.4 0-.6.1l1.6.7a1.9 1.9 0 1 1-1.4 3.5l-.4-.5Zm8.1-5.3a3 3 0 1 1 0-6 3 3 0 0 1 0 6Zm0-.8a2.2 2.2 0 1 0 0-4.5 2.2 2.2 0 0 0 0 4.5Z"/></svg>
+                                    Ver en Steam <span aria-hidden="true">↗</span>
+                                </a>
+                            {% endif %}
+                        {% endwith %}
+
+                        {% if user.is_staff %}
+                            <a class="button ghost" href="{% url 'panel_game_edit' game.id %}">Editar en el panel</a>
+                        {% elif user.is_authenticated %}
+                            {% if in_library %}
+                                {% include 'partials/_library_toggle.html' with game=game saved=True variant='side' %}
+                            {% else %}
+                                {% include 'partials/_library_toggle.html' with game=game saved=False variant='side' %}
+                            {% endif %}
+                        {% else %}
+                            <a class="button add" href="{% url 'login' %}?next={{ request.get_full_path|urlencode }}">Inicia sesión para guardar</a>
+                        {% endif %}
+                    </div>
+
+                    {% include 'partials/_game_rating_summary.html' %}
+
+                    {% if game.genre_list %}
+                        <div class="detail-side-tags">
+                            <p class="detail-side-label">Géneros y etiquetas</p>
+                            <div class="tags detail-tags">
+                                {% for tag in game.genre_list %}
+                                    <a class="tag tag-link" href="{% url 'explorar_catalogo' %}?genre={{ tag|urlencode }}">{{ tag }}</a>
+                                {% endfor %}
+                            </div>
+                        </div>
                     {% endif %}
                 </div>
-            </div>
-        </div>
-    </section>
-
-    {% include 'partials/_game_ratings.html' %}
-
-    <section class="page-shell game-community-preview" aria-labelledby="community-title">
-        <div class="section-head">
-            <div>
-                <p class="eyebrow">Comunidad</p>
-                <h2 id="community-title">Habla de {{ game.title }}</h2>
-                <p class="section-note">
-                    {{ discussion_count }} tema{{ discussion_count|pluralize }} en el foro del juego.
-                </p>
-            </div>
-            <div class="section-actions">
-                <a class="button ghost small" href="{% url 'game_community' game.slug %}">Ver o debatir en comunidad ({{ discussion_count }} tema{{ discussion_count|pluralize }})</a>
-                {% if user.is_authenticated %}
-                    <a class="button small" href="{% url 'game_discussion_create' game.slug %}">Nuevo tema</a>
-                {% else %}
-                    <a class="button small" href="{% url 'login' %}?next={{ request.get_full_path|urlencode }}">Inicia sesión para participar</a>
-                {% endif %}
-            </div>
-        </div>
-
-        <div class="community-preview-grid">
-            <div class="community-preview-column">
-                <h3 class="community-preview-title">Temas recientes</h3>
-                {% for thread in discussions %}
-                    <article class="thread-mini">
-                        <div class="thread-badges">
-                            <span class="badge">{{ thread.get_category_display }}</span>
-                        </div>
-                        <a class="thread-mini-title" href="{{ thread.get_absolute_url }}">{{ thread.title }}</a>
-                        <p class="thread-mini-meta">
-                            {{ thread.author|display_name }} · {{ thread.created_at|date:"d M Y" }}
-                            · {{ thread.reply_count }} comentario{{ thread.reply_count|pluralize }}
-                        </p>
-                    </article>
-                {% empty %}
-                    <p class="community-empty">Todavía no hay temas. Abre el primero.</p>
-                {% endfor %}
-            </div>
-
-            <div class="community-preview-column">
-                <h3 class="community-preview-title">Últimos comentarios</h3>
-                {% for reply in recent_replies %}
-                    <article class="comment-mini">
-                        <p class="comment-mini-body">{{ reply.body|truncatechars:130 }}</p>
-                        <p class="thread-mini-meta">
-                            {{ reply.author|display_name }}
-                            {% if game.publisher and reply.author_id == game.publisher.user_id %}
-                                <span class="badge ok">✓ Desarrollador oficial</span>
-                            {% endif %}
-                            en
-                            <a href="{{ reply.discussion.get_absolute_url }}">{{ reply.discussion.title|truncatechars:42 }}</a>
-                            · {{ reply.created_at|date:"d M Y" }}
-                        </p>
-                    </article>
-                {% empty %}
-                    <p class="community-empty">Sin comentarios todavía.</p>
-                {% endfor %}
-            </div>
+            </aside>
         </div>
     </section>
 
     {% if related %}
-        <section class="page-shell" aria-labelledby="related-title">
-            <h2 class="results-count" id="related-title">Comparten género</h2>
-            <div class="game-grid">
+        <section class="page-shell similar-games" aria-labelledby="related-title">
+            <h2 class="results-count" id="related-title">Juegos similares en IndieVault</h2>
+            <div class="game-grid similar-grid">
                 {% for g in related %}
-                    {% include 'partials/_game_card.html' with game=g in_library=related_in_library cover_loading='eager' %}
+                    {% include 'partials/_game_card.html' with game=g in_library=related_in_library cover_loading='lazy' %}
                 {% endfor %}
             </div>
         </section>

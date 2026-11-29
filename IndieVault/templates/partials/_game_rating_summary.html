@@ -1,0 +1,20 @@
+{% comment %}
+    Resumen compacto de la valoración de la comunidad para la barra lateral.
+    Espera `game`, `rating_avg` y `rating_count`. Las reseñas completas viven
+    en _game_ratings.html, en la columna principal.
+{% endcomment %}
+{% load indievault_tags %}
+<div class="side-rating">
+    <p class="detail-side-label">Valoración de la comunidad</p>
+    {% if rating_count %}
+        <p class="side-rating-score"><span class="rating-stars">★ {{ rating_avg|floatformat:1 }}</span> <span class="muted">/ 5 · {{ rating_count }} valoracion{{ rating_count|pluralize:"es" }}</span></p>
+        {% with approval=game|game_approval %}
+            {% if approval %}
+                <p class="side-rating-approval"><span aria-hidden="true">👍</span> {{ approval.pct }}% la recomienda</p>
+            {% endif %}
+        {% endwith %}
+    {% else %}
+        <p class="section-note">Todavía no hay valoraciones para este título.</p>
+    {% endif %}
+    <a class="side-rating-link" href="#ratings-title">Ver opiniones</a>
+</div>

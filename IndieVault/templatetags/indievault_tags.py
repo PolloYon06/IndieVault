@@ -4,6 +4,9 @@ import re
 
 from django import template
 from django.contrib.staticfiles import finders
+from django.core.cache import cache
+from django.db import DatabaseError, transaction
+from django.db.models import Count, Q
 from django.templatetags.static import static as static_url
 from django.urls import reverse
 
@@ -128,3 +131,173 @@ def static_v(path):
         except OSError:
             pass
     return url
+
+
+# ---------------------------------------------------------------------------
+# Ficha y tarjetas de juego
+# ---------------------------------------------------------------------------
+
+STEAM_STORE_URL = 'https://store.steampowered.com/app/{app_id}/'
+
+# Artes horizontales/verticales que Steam publica para cualquier app id. No
+# guardamos capturas en la base, así que la galería usa estos recursos.
+GALLERY_ASSETS = (
+    ('header', 'Cabecera'),
+    ('library_hero', 'Arte principal'),
+    ('capsule_616x353', 'Cápsula'),
+    ('library_600x900', 'Portada vertical'),
+)
+
+APPROVAL_CACHE_KEY = 'iv:game-approval'
+APPROVAL_CACHE_SECONDS = 60
+# Una nota de 4 o 5 estrellas cuenta como recomendación.
+APPROVAL_MIN_RATING = 4
+
+
+@register.filter
+def steam_store_url(game):
+    """Enlace a la tienda de Steam del juego, o cadena vacía sin app id."""
+    app_id = getattr(game, 'steam_app_id', None)
+    if not app_id:
+        return ''
+    return STEAM_STORE_URL.format(app_id=app_id)
+
+
+@register.filter
+def game_gallery(game):
+    """Lista de imágenes {url, label} para la galería de la ficha."""
+    app_id = getattr(game, 'steam_app_id', None)
+    if not app_id:
+        return []
+    return [
+        {'url': STEAM_CDN.format(app_id=app_id, asset=asset), 'label': label}
+        for asset, label in GALLERY_ASSETS
+    ]
+
+
+def _approval_table():
+    """Aprobación por juego en una sola consulta agrupada (cacheada 60 s)."""
+    from IndieVault.models import LibraryReview
+
+    def build():
+        try:
+            with transaction.atomic():
+                rows = (
+                    LibraryReview.objects.values('entry__game_id')
+                    .annotate(
+                        total=Count('pk'),
+                        liked=Count('pk', filter=Q(rating__gte=APPROVAL_MIN_RATING)),
+                    )
+                )
+                return {
+                    row['entry__game_id']: (row['liked'], row['total'])
+                    for row in rows
+                }
+        except DatabaseError:
+            return {}
+
+    return cache.get_or_set(APPROVAL_CACHE_KEY, build, APPROVAL_CACHE_SECONDS)
+
+
+@register.filter
+def game_approval(game):
+    """Porcentaje de recomendación de la comunidad: {'pct', 'count'} o None."""
+    liked, total = _approval_table().get(getattr(game, 'pk', None), (0, 0))
+    if not total:
+        return None
+    return {'pct': round(liked * 100 / total), 'count': total}
+
+
+# ---------------------------------------------------------------------------
+# Rangos comunitarios
+# ---------------------------------------------------------------------------
+
+# (aportes mínimos, clave CSS, apodo). Se calculan al vuelo: no hay columnas.
+RANKS = (
+    (0, 'novato', 'Novato'),
+    (3, 'explorador', 'Explorador Indie'),
+    (8, 'veterano', 'Veterano'),
+    (16, 'cazajoyas', 'Cazajoyas'),
+    (30, 'leyenda', 'Leyenda del Vault'),
+)
+RANK_CACHE_SECONDS = 30
+
+
+def _safe_count(queryset):
+    try:
+        with transaction.atomic():
+            return queryset.count()
+    except DatabaseError:
+        return 0
+
+
+def _count_contributions(user):
+    """Juegos en biblioteca + reseñas + temas + comentarios de la persona."""
+    from IndieVault.models import (
+        Discussion,
+        DiscussionReply,
+        LibraryEntry,
+        LibraryReview,
+    )
+
+    return (
+        _safe_count(LibraryEntry.objects.filter(user=user))
+        + _safe_count(LibraryReview.objects.filter(entry__user=user))
+        + _safe_count(Discussion.objects.filter(author=user))
+        + _safe_count(DiscussionReply.objects.filter(author=user))
+    )
+
+
+def rank_for_count(count):
+    """Describe el rango que corresponde a un total de aportes."""
+    index = 0
+    for position, (minimum, _slug, _name) in enumerate(RANKS):
+        if count >= minimum:
+            index = position
+    minimum, slug, name = RANKS[index]
+    is_max = index == len(RANKS) - 1
+
+    if is_max:
+        next_name, next_at, remaining, progress = '', None, 0, 100
+    else:
+        next_at, _next_slug, next_name = RANKS[index + 1]
+        remaining = next_at - count
+        span = next_at - minimum
+        progress = int((count - minimum) * 100 / span)
+
+    return {
+        'name': name,
+        'slug': slug,
+        'count': count,
+        'is_max': is_max,
+        'next_name': next_name,
+        'next_at': next_at,
+        'remaining': remaining,
+        'progress': progress,
+    }
+
+
+@register.filter
+def get_user_rank(user):
+    """Apodo comunitario de una persona según su participación total."""
+    if not user or getattr(user, 'pk', None) is None:
+        return rank_for_count(0)
+
+    key = f'iv:rank:{user.pk}'
+    count = cache.get(key)
+    if count is None:
+        count = _count_contributions(user)
+        cache.set(key, count, RANK_CACHE_SECONDS)
+    return rank_for_count(count)
+
+
+@register.inclusion_tag('partials/_rank_badge.html')
+def rank_badge(user):
+    """Insignia con el apodo, para ir junto al nombre de usuario."""
+    return {'rank': get_user_rank(user)}
+
+
+@register.inclusion_tag('partials/_rank_progress.html')
+def rank_progress(user):
+    """Barra con los aportes que faltan para el siguiente apodo."""
+    return {'rank': get_user_rank(user)}

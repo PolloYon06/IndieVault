@@ -20,7 +20,7 @@ from django.core.cache import cache
 from django.core.exceptions import PermissionDenied
 from django.core.paginator import Paginator
 from django.db.models import Count, Exists, OuterRef, Q
-from django.http import Http404, HttpResponse, HttpResponseRedirect
+from django.http import Http404, HttpResponse, HttpResponseRedirect, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.utils import timezone
@@ -318,16 +318,31 @@ def explorar_catalogo(request):
     })
 
 
+def _similar_games(game, limit=4):
+    """Hasta `limit` juegos ordenados por cuántos géneros comparten."""
+    wanted = {genre.lower() for genre in game.genre_list() if genre}
+    if not wanted:
+        return []
+
+    genre_filter = Q()
+    for genre in wanted:
+        genre_filter |= Q(genres__icontains=genre)
+
+    candidates = list(
+        Game.objects.filter(genre_filter).exclude(pk=game.pk).order_by('?')[:80]
+    )
+
+    def overlap(candidate):
+        return len(wanted & {g.lower() for g in candidate.genre_list() if g})
+
+    # sorted() es estable: a igual coincidencia se conserva el orden aleatorio.
+    candidates.sort(key=overlap, reverse=True)
+    return candidates[:limit]
+
+
 def game_detail(request, slug):
     game = get_object_or_404(Game.objects.select_related('publisher'), slug=slug)
-    first_genre = game.genre_list()[0] if game.genre_list() else None
-    related = []
-    if first_genre:
-        related = (
-            Game.objects.filter(genres__icontains=first_genre)
-            .exclude(pk=game.pk)
-            .order_by('?')[:4]
-        )
+    related = _similar_games(game)
     if request.user.is_authenticated:
         in_library = LibraryEntry.objects.filter(user=request.user, game=game).first()
         related_ids = [related_game.pk for related_game in related]
@@ -378,10 +393,26 @@ def _back_redirect(request):
     return HttpResponseRedirect(reverse('explorar'))
 
 
+def _wants_json(request):
+    """Las acciones rápidas de la interfaz piden JSON con fetch."""
+    return request.headers.get('x-requested-with') == 'XMLHttpRequest'
+
+
+def _library_json(game, in_library, message):
+    return JsonResponse({
+        'ok': True,
+        'game_id': game.pk,
+        'in_library': in_library,
+        'message': message,
+    })
+
+
 @login_required
 @require_POST
 def add_to_library(request, game_id):
     if request.user.is_staff:
+        if _wants_json(request):
+            return JsonResponse({'ok': False, 'message': 'Las cuentas de equipo no tienen biblioteca.'}, status=403)
         return redirect('panel_dashboard')
 
     game = get_object_or_404(Game, pk=game_id)
@@ -392,6 +423,9 @@ def add_to_library(request, game_id):
     )
     if created:
         request.session[RECOMMENDATION_LIBRARY_REVISION] = uuid4().hex
+        cache.delete(f'iv:rank:{request.user.pk}')
+    if _wants_json(request):
+        return _library_json(game, True, f'“{game.title}” se guardó en tu biblioteca.')
     return _back_redirect(request)
 
 
@@ -399,12 +433,17 @@ def add_to_library(request, game_id):
 @require_POST
 def remove_from_library(request, game_id):
     if request.user.is_staff:
+        if _wants_json(request):
+            return JsonResponse({'ok': False, 'message': 'Las cuentas de equipo no tienen biblioteca.'}, status=403)
         return redirect('panel_dashboard')
 
     game = get_object_or_404(Game, pk=game_id)
     deleted, _ = LibraryEntry.objects.filter(user=request.user, game=game).delete()
     if deleted:
         request.session[RECOMMENDATION_LIBRARY_REVISION] = uuid4().hex
+        cache.delete(f'iv:rank:{request.user.pk}')
+    if _wants_json(request):
+        return _library_json(game, False, f'“{game.title}” se quitó de tu biblioteca.')
     return _back_redirect(request)
 
 

@@ -3,18 +3,40 @@
     Tarjeta de juego del catálogo.
 
     Espera `game` y, opcionalmente, `in_library` (conjunto de ids guardados por
-    la persona que navega). La acción rápida sobre la portada cambia según el
-    rol: añadir/quitar de la biblioteca, editar en el panel o iniciar sesión.
+    la persona que navega). Al pasar el cursor (o enfocar con el teclado) la
+    portada muestra un panel con la aprobación de la comunidad, un extracto de
+    la sinopsis y la acción rápida de guardar/quitar. La esquina conserva el
+    botón redondo para pantallas táctiles, donde no hay hover.
 {% endcomment %}
 <article class="game-card">
     <div class="card-cover" style="--tint: {{ game|cover_tint }}">
         <a class="card-cover-link" href="{% url 'game_detail' game.slug %}" aria-label="Ver la ficha de {{ game.title }}">
             {% include 'partials/_cover_media.html' with game=game asset_size='portrait' cover_loading=cover_loading %}
-            <span class="card-cover-overlay" aria-hidden="true">
-                <span class="card-cover-title">{{ game.title }}</span>
-                <span class="card-cover-studio">{{ game.studio }}</span>
-            </span>
         </a>
+
+        <div class="card-peek">
+            <span class="card-cover-title">{{ game.title }}</span>
+            <span class="card-cover-studio">{{ game.studio }}</span>
+            {% with approval=game|game_approval %}
+                {% if approval %}
+                    <span class="card-approval" title="{{ approval.count }} valoracion{{ approval.count|pluralize:'es' }} de la comunidad">
+                        <span aria-hidden="true">👍</span> {{ approval.pct }}% la recomienda
+                    </span>
+                {% else %}
+                    <span class="card-approval card-approval-empty">Sin valoraciones aún</span>
+                {% endif %}
+            {% endwith %}
+            {% if game.description %}
+                <p class="card-synopsis">{{ game.description }}</p>
+            {% endif %}
+            {% if user.is_authenticated and not user.is_staff %}
+                {% if game.id in in_library %}
+                    {% include 'partials/_library_toggle.html' with game=game saved=True variant='peek' %}
+                {% else %}
+                    {% include 'partials/_library_toggle.html' with game=game saved=False variant='peek' %}
+                {% endif %}
+            {% endif %}
+        </div>
 
         {% if user.is_staff %}
             <a class="quick-action" href="{% url 'panel_game_edit' game.id %}"
@@ -22,19 +44,9 @@
                aria-label="Editar {{ game.title }} en el panel">✎</a>
         {% elif user.is_authenticated %}
             {% if game.id in in_library %}
-                <form class="quick-action" method="post" action="{% url 'remove_from_library' game.id %}">
-                    {% csrf_token %}
-                    <button class="in-library" type="submit"
-                            title="Quitar de la biblioteca"
-                            aria-label="Quitar de la biblioteca: {{ game.title }}">✓</button>
-                </form>
+                {% include 'partials/_library_toggle.html' with game=game saved=True variant='corner' %}
             {% else %}
-                <form class="quick-action" method="post" action="{% url 'add_to_library' game.id %}">
-                    {% csrf_token %}
-                    <button type="submit"
-                            title="Añadir a biblioteca"
-                            aria-label="Añadir a biblioteca: {{ game.title }}">+</button>
-                </form>
+                {% include 'partials/_library_toggle.html' with game=game saved=False variant='corner' %}
             {% endif %}
         {% else %}
             <a class="quick-action" href="{% url 'login' %}?next={{ request.get_full_path|urlencode }}"

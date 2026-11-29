@@ -1,0 +1,20 @@
+{% comment %}
+    Progreso hacia el siguiente apodo. Espera `rank` (ver get_user_rank).
+{% endcomment %}
+<div class="rank-progress rank-{{ rank.slug }}">
+    <div class="rank-progress-head">
+        <span class="rank-badge rank-{{ rank.slug }}">{{ rank.name }}</span>
+        <span class="rank-progress-count">{{ rank.count }} aporte{{ rank.count|pluralize }}</span>
+    </div>
+    <div class="rank-progress-track" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="{{ rank.progress }}" aria-label="Progreso hacia el siguiente apodo">
+        <span class="rank-progress-fill" style="width: {{ rank.progress }}%"></span>
+    </div>
+    <p class="rank-progress-note">
+        {% if rank.is_max %}
+            Has alcanzado el rango máximo. ¡Gracias por llenar el Vault!
+        {% else %}
+            Te faltan {{ rank.remaining }} aporte{{ rank.remaining|pluralize }} para ser <strong>{{ rank.next_name }}</strong>.
+        {% endif %}
+    </p>
+    <p class="rank-progress-hint">Suman: juegos en tu biblioteca, valoraciones, temas y comentarios.</p>
+</div>

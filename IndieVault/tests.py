@@ -126,7 +126,7 @@ class DetailTests(TestCase):
     def test_detail_related_games(self):
         game = Game.objects.exclude(genres='').first()
         response = self.client.get(reverse('game_detail', args=[game.slug]))
-        self.assertContains(response, 'Comparten género')
+        self.assertContains(response, 'Juegos similares en IndieVault')
 
 
 class LibraryTests(TestCase):
@@ -732,7 +732,10 @@ class RecommendationTests(TestCase):
         self.assertRedirects(redirect, self.catalog_url)
         self.assertContains(admin, reverse('panel_game_edit', args=[game.pk]))
         for queries in (guest_queries, staff_queries):
-            self.assertFalse(any(LibraryEntry._meta.db_table in query['sql'] for query in queries))
+            self.assertFalse(any(
+                LibraryEntry._meta.db_table in query['sql'] and 'GROUP BY' not in query['sql']
+                for query in queries
+            ))
 
     def test_filtered_catalog_skips_personalized_discovery(self):
         saved = self.game('Guardado', 'Acción')
@@ -744,7 +747,12 @@ class RecommendationTests(TestCase):
         self.assertEqual(list(response.context['games']), [saved, candidate])
         self.assertContains(response, 'Volver a descubrir')
         self.assertNotContains(response, 'Aventuras <span>para ti</span>')
-        self.assertEqual(sum(LibraryEntry._meta.db_table in query['sql'] for query in queries), 1)
+        # La agregación de aprobación de las tarjetas (GROUP BY) no cuenta: aquí
+        # se mide solo la consulta de la biblioteca de la persona.
+        self.assertEqual(sum(
+            LibraryEntry._meta.db_table in query['sql'] and 'GROUP BY' not in query['sql']
+            for query in queries
+        ), 1)
 
 
 class SteamImportTests(TestCase):
