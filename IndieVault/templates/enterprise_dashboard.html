@@ -1,4 +1,5 @@
 {% extends 'base.html' %}
+{% load static indievault_tags %}
 
 {% block title %}Panel de {{ enterprise.studio_name }} · IndieVault{% endblock %}
 
@@ -40,6 +41,30 @@
             {% endfor %}
         </div>
 
+        {% if published_count %}
+            <section class="dashboard-section studio-traction" aria-labelledby="studio-traction-title">
+                {% for chart in studio_charts %}
+                    <article class="stat-card studio-chart-card">
+                        <header class="stat-head">
+                            <h2 id="studio-traction-title">{{ chart.title }}</h2>
+                            <p>{{ chart.note }}</p>
+                        </header>
+                        {% if chart.empty %}
+                            <p class="chart-empty">{{ chart.empty_text }}</p>
+                        {% else %}
+                            <div class="chart-box chart-bar studio-chart-box">
+                                <canvas id="{{ chart.id }}" role="img" aria-label="{{ chart.title }}"></canvas>
+                            </div>
+                            {% if chart.levels %}
+                                <p class="chart-hint">Haz clic en un juego del gráfico para ver su desglose por estado.</p>
+                                <div class="chart-level" hidden></div>
+                            {% endif %}
+                        {% endif %}
+                    </article>
+                {% endfor %}
+            </section>
+        {% endif %}
+
         <div class="game-grid">
             {% for game in games %}
                 <article class="game-card">
@@ -54,10 +79,20 @@
                             {% for tag in game.genre_list %}<span class="tag">{{ tag }}</span>{% endfor %}
                         </div>
                         <p class="studio-game-stats">
-                            {{ game.library_total }} en biblioteca · {{ game.playing_total }} en curso · {{ game.done_total }} terminado{{ game.done_total|pluralize }}
+                            {{ game.library_total }} en biblioteca · {{ game.playing_total }} en curso · {{ game.done_total }} terminado{{ game.done_total|pluralize }} · {{ game.pending_total }} pendiente{{ game.pending_total|pluralize }}
                         </p>
+                        <div class="studio-game-metrics" aria-label="Valoraciones y comunidad de {{ game.title }}">
+                            {% if game.rating_count %}
+                                <span class="studio-metric-pill rating">★ {{ game.rating_avg|floatformat:1 }} ({{ game.rating_count }})</span>
+                                <span class="studio-metric-pill approval">{{ game.approval_pct }}% recomienda</span>
+                            {% else %}
+                                <span class="studio-metric-pill muted">Sin valoraciones aún</span>
+                            {% endif %}
+                            <span class="studio-metric-pill">{{ game.discussion_total }} hilo{{ game.discussion_total|pluralize }}</span>
+                        </div>
                         <div class="studio-card-actions">
                             <a class="button ghost small" href="{% url 'enterprise_game_edit' game.id %}">Editar</a>
+                            <a class="button ghost small" href="{% url 'game_detail' game.slug %}">Ver ficha</a>
                             <a class="button ghost small" href="{% url 'game_community' game.slug %}">Comunidad ({{ game.discussion_total }})</a>
                         </div>
                     </div>
@@ -97,4 +132,10 @@
             </ul>
         </section>
     </section>
+
+    {% if published_count %}
+        {{ studio_charts|json_script:"chart-specs" }}
+        <script src="{% static_v 'vendor/chart.umd.min.js' %}"></script>
+        <script src="{% static_v 'js/stats-charts.js' %}"></script>
+    {% endif %}
 {% endblock %}

@@ -26,7 +26,7 @@
         <p class="dashboard-alert-text">
             <strong>Salud del catálogo:</strong> {{ incomplete_games_count }} juego{{ incomplete_games_count|pluralize }} sin descripción o sin géneros asignados.
         </p>
-        <a class="panel-link" href="{% url 'panel_games' %}">Revisar catálogo ↗</a>
+        <a class="panel-link" href="{% url 'panel_games' %}?health=incomplete">Revisar incompletos ↗</a>
     </div>
 {% endif %}
 

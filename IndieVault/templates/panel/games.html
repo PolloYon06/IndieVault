@@ -13,9 +13,13 @@
         <option value="free"{% if price == 'free' %} selected{% endif %}>Gratis</option>
         <option value="paid"{% if price == 'paid' %} selected{% endif %}>De pago</option>
     </select>
+    <select class="filter-select" name="health" aria-label="Filtrar por salud de ficha">
+        <option value=""{% if not health %} selected{% endif %}>Todas las fichas</option>
+        <option value="incomplete"{% if health == 'incomplete' %} selected{% endif %}>Incompletos (sin descripción o géneros)</option>
+    </select>
     <input type="hidden" name="publisher" value="{{ publisher.id|default:'' }}">
     <button class="button small" type="submit">Filtrar</button>
-    {% if q or price or publisher %}
+    {% if q or price or publisher or health %}
         <a class="button small ghost" href="{% url 'panel_games' %}">Limpiar</a>
     {% endif %}
 </form>
@@ -24,6 +28,12 @@
     <p class="panel-filter-note">
         Mostrando juegos de <strong>{{ publisher.studio_name }}</strong>.
         <a href="{% url 'panel_games' %}">Quitar filtro</a>
+    </p>
+{% endif %}
+{% if health == 'incomplete' %}
+    <p class="panel-filter-note">
+        Mostrando únicamente juegos con <strong>descripción o géneros pendientes</strong>.
+        <a href="{% url 'panel_games' %}">Ver todo el catálogo</a>
     </p>
 {% endif %}
 

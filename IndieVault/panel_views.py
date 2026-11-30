@@ -4,8 +4,10 @@ from functools import wraps
 from django.contrib import messages
 from django.contrib.auth import get_user_model
 from django.contrib.auth.decorators import login_required
+from django.core.cache import cache
 from django.core.exceptions import PermissionDenied
 from django.core.paginator import Paginator
+from django.db import DatabaseError, transaction
 from django.db.models import Count, Q
 from django.http import HttpResponse
 from django.shortcuts import get_object_or_404, redirect, render
@@ -15,8 +17,28 @@ from django.utils.http import url_has_allowed_host_and_scheme
 from django.views.decorators.http import require_POST
 
 from .forms import AdminAccountCreateForm, AdminEnterpriseForm, AdminGameForm
-from .models import Discussion, DiscussionReply, Enterprise, Game, LibraryEntry
+from .models import (
+    Discussion,
+    DiscussionReply,
+    Enterprise,
+    Game,
+    LibraryEntry,
+    LibraryReview,
+)
 from .stats import admin_stats, dashboard_charts
+
+PANEL_RANGE_KEYS = ('7d', '30d', 'all')
+PANEL_METRICS_CACHE_PREFIX = 'iv:panel:metrics:'
+PANEL_CHARTS_CACHE_KEY = 'iv:panel:charts'
+PANEL_CACHE_SECONDS = 45
+
+
+def invalidate_panel_dashboard_cache():
+    """Invalida los KPIs y gráficos cacheados del panel tras cambios."""
+    cache.delete_many(
+        [f'{PANEL_METRICS_CACHE_PREFIX}{key}' for key in PANEL_RANGE_KEYS]
+        + [PANEL_CHARTS_CACHE_KEY]
+    )
 
 
 def staff_required(view_func):
@@ -61,6 +83,7 @@ def _filtered_games(request):
     queryset = Game.objects.select_related('publisher')
     query = request.GET.get('q', '').strip()
     price = request.GET.get('price', '')
+    health = request.GET.get('health', '')
     publisher = None
 
     publisher_id = request.GET.get('publisher', '')
@@ -80,9 +103,15 @@ def _filtered_games(request):
     elif price == 'paid':
         queryset = queryset.filter(price__gt=0)
 
+    if health == 'incomplete':
+        queryset = queryset.filter(Q(description='') | Q(genres=''))
+    else:
+        health = ''
+
     return queryset.order_by('-id'), {
         'q': query,
         'price': price,
+        'health': health,
         'publisher': publisher,
     }
 
@@ -158,6 +187,132 @@ def _filtered_library(request):
     }
 
 
+def _panel_dashboard_metrics(range_key, range_label, range_days):
+    """Calcula y cachea por rango los KPIs globales y salud del catálogo."""
+    User = get_user_model()
+    cache_key = f'{PANEL_METRICS_CACHE_PREFIX}{range_key}'
+
+    def build():
+        since_dt = (
+            timezone.now() - timezone.timedelta(days=range_days)
+            if range_days is not None
+            else None
+        )
+        total_games = Game.objects.count()
+        free_games = Game.objects.filter(price=0).count()
+        incomplete_games_count = Game.objects.filter(
+            Q(description='') | Q(genres='')
+        ).count()
+        total_users = User.objects.count()
+        new_users = (
+            User.objects.filter(date_joined__gte=since_dt).count()
+            if since_dt
+            else total_users
+        )
+        total_enterprises = Enterprise.objects.count()
+        pending_count = Enterprise.objects.filter(is_verified=False).count()
+        total_entries = LibraryEntry.objects.count()
+        done_entries = LibraryEntry.objects.filter(
+            status=LibraryEntry.Status.DONE
+        ).count()
+        total_discussions = Discussion.objects.count()
+        period_discussions = (
+            Discussion.objects.filter(created_at__gte=since_dt).count()
+            if since_dt
+            else total_discussions
+        )
+        period_replies = (
+            DiscussionReply.objects.filter(created_at__gte=since_dt).count()
+            if since_dt
+            else DiscussionReply.objects.count()
+        )
+
+        try:
+            with transaction.atomic():
+                total_reviews = LibraryReview.objects.count()
+                liked_reviews = LibraryReview.objects.filter(rating__gte=4).count()
+                period_reviews = (
+                    LibraryReview.objects.filter(updated_at__gte=since_dt).count()
+                    if since_dt
+                    else total_reviews
+                )
+        except DatabaseError:
+            total_reviews = 0
+            liked_reviews = 0
+            period_reviews = 0
+
+        approval_pct = (
+            round(liked_reviews * 100 / total_reviews) if total_reviews else None
+        )
+
+        if total_reviews:
+            review_note = (
+                f'+{period_reviews} en {range_label.lower()} · {approval_pct}% aprueba'
+                if since_dt
+                else f'{approval_pct}% de aprobación global'
+            )
+        else:
+            review_note = 'Sin reseñas registradas'
+
+        kpis = [
+            {
+                'label': 'Juegos',
+                'value': total_games,
+                'note': f'{free_games} gratis · {total_games - free_games} pagos',
+                'href': reverse('panel_games'),
+            },
+            {
+                'label': 'Usuarios',
+                'value': total_users,
+                'note': (
+                    f'+{new_users} en {range_label.lower()}'
+                    if since_dt
+                    else f'{total_users} registrados'
+                ),
+                'href': reverse('panel_users'),
+            },
+            {
+                'label': 'Empresas',
+                'value': total_enterprises,
+                'note': f'{pending_count} sin verificar' if pending_count else 'Todas verificadas',
+                'href': reverse('panel_enterprises'),
+            },
+            {
+                'label': 'Actividad',
+                'value': total_entries,
+                'note': f'{done_entries} terminados',
+                'href': reverse('panel_stats'),
+            },
+            {
+                'label': 'Valoraciones',
+                'value': total_reviews,
+                'note': review_note,
+                'href': reverse('panel_stats'),
+            },
+            {
+                'label': 'Comunidad',
+                'value': total_discussions,
+                'note': (
+                    f'+{period_discussions} temas · +{period_replies} resp. ({range_label.lower()})'
+                    if since_dt
+                    else f'{period_replies} respuestas totales'
+                ),
+                'href': reverse('community'),
+            },
+        ]
+
+        return {
+            'kpis': kpis,
+            'incomplete_games_count': incomplete_games_count,
+            'pending_count': pending_count,
+            'total_reviews': total_reviews,
+            'period_reviews': period_reviews,
+            'approval_pct': approval_pct,
+        }
+
+    return cache.get_or_set(cache_key, build, PANEL_CACHE_SECONDS)
+
+
 @staff_required
 def panel_dashboard(request):
     User = get_user_model()
@@ -171,96 +326,29 @@ def panel_dashboard(request):
     if range_key not in valid_ranges:
         range_key = '30d'
     range_label, range_days = valid_ranges[range_key]
-    since_dt = (
-        timezone.now() - timezone.timedelta(days=range_days)
-        if range_days is not None
-        else None
-    )
 
-    total_games = Game.objects.count()
-    free_games = Game.objects.filter(price=0).count()
-    incomplete_games_count = Game.objects.filter(
-        Q(description='') | Q(genres='')
-    ).count()
-    total_users = User.objects.count()
-    new_users = (
-        User.objects.filter(date_joined__gte=since_dt).count()
-        if since_dt
-        else total_users
+    metrics = _panel_dashboard_metrics(range_key, range_label, range_days)
+    charts = cache.get_or_set(
+        PANEL_CHARTS_CACHE_KEY, dashboard_charts, PANEL_CACHE_SECONDS
     )
-    total_enterprises = Enterprise.objects.count()
-    pending_count = Enterprise.objects.filter(is_verified=False).count()
-    total_entries = LibraryEntry.objects.count()
-    done_entries = LibraryEntry.objects.filter(
-        status=LibraryEntry.Status.DONE
-    ).count()
-    total_discussions = Discussion.objects.count()
-    period_discussions = (
-        Discussion.objects.filter(created_at__gte=since_dt).count()
-        if since_dt
-        else total_discussions
-    )
-    period_replies = (
-        DiscussionReply.objects.filter(created_at__gte=since_dt).count()
-        if since_dt
-        else DiscussionReply.objects.count()
-    )
-
-    kpis = [
-        {
-            'label': 'Juegos',
-            'value': total_games,
-            'note': f'{free_games} gratis · {total_games - free_games} pagos',
-            'href': reverse('panel_games'),
-        },
-        {
-            'label': 'Usuarios',
-            'value': total_users,
-            'note': (
-                f'+{new_users} en {range_label.lower()}'
-                if since_dt
-                else f'{total_users} registrados'
-            ),
-            'href': reverse('panel_users'),
-        },
-        {
-            'label': 'Empresas',
-            'value': total_enterprises,
-            'note': f'{pending_count} sin verificar' if pending_count else 'Todas verificadas',
-            'href': reverse('panel_enterprises'),
-        },
-        {
-            'label': 'Actividad',
-            'value': total_entries,
-            'note': f'{done_entries} terminados',
-            'href': reverse('panel_stats'),
-        },
-        {
-            'label': 'Comunidad',
-            'value': total_discussions,
-            'note': (
-                f'+{period_discussions} temas · +{period_replies} resp. ({range_label.lower()})'
-                if since_dt
-                else f'{period_replies} respuestas totales'
-            ),
-            'href': reverse('community'),
-        },
-    ]
 
     return render(request, 'panel/dashboard.html', {
         'panel_section': 'dashboard',
         'panel_title': 'Panel de control',
         'panel_note': 'Gestiona el catálogo, las cuentas y la actividad de IndieVault.',
-        'kpis': kpis,
+        'kpis': metrics['kpis'],
         'range_key': range_key,
         'range_label': range_label,
         'range_options': [
             {'key': key, 'label': label, 'active': key == range_key}
             for key, label, _ in range_options
         ],
-        'incomplete_games_count': incomplete_games_count,
-        'dashboard_charts': dashboard_charts(),
-        'pending_count': pending_count,
+        'incomplete_games_count': metrics['incomplete_games_count'],
+        'total_reviews': metrics['total_reviews'],
+        'period_reviews': metrics['period_reviews'],
+        'approval_pct': metrics['approval_pct'],
+        'dashboard_charts': charts,
+        'pending_count': metrics['pending_count'],
         'recent_games': Game.objects.select_related('publisher').order_by('-id')[:6],
         'recent_users': User.objects.order_by('-date_joined')[:6],
         'recent_discussions': (
@@ -307,6 +395,7 @@ def panel_game_create(request):
         form = AdminGameForm(request.POST)
         if form.is_valid():
             game = form.save()
+            invalidate_panel_dashboard_cache()
             messages.success(request, f'“{game.title}” se guardó en el catálogo.')
             return redirect('panel_games')
     else:
@@ -329,6 +418,7 @@ def panel_game_edit(request, game_id):
         form = AdminGameForm(request.POST, instance=game)
         if form.is_valid():
             game = form.save()
+            invalidate_panel_dashboard_cache()
             messages.success(request, f'“{game.title}” se actualizó correctamente.')
             return redirect('panel_games')
     else:
@@ -350,6 +440,7 @@ def panel_game_delete(request, game_id):
     title = game.title
     entries = game.library_entries.count()
     game.delete()
+    invalidate_panel_dashboard_cache()
 
     message = f'“{title}” se eliminó del catálogo.'
     if entries:
@@ -428,6 +519,7 @@ def panel_enterprise_verify(request, enterprise_id):
     enterprise = get_object_or_404(Enterprise, pk=enterprise_id)
     enterprise.is_verified = not enterprise.is_verified
     enterprise.save(update_fields=['is_verified'])
+    invalidate_panel_dashboard_cache()
 
     state = 'verificada' if enterprise.is_verified else 'pendiente de verificación'
     messages.success(
@@ -466,6 +558,7 @@ def panel_user_create(request):
         form = AdminAccountCreateForm(request.POST)
         if form.is_valid():
             account = form.save()
+            invalidate_panel_dashboard_cache()
             role = 'personal' if account.is_staff else 'jugador'
             messages.success(
                 request,
@@ -587,6 +680,7 @@ def panel_library_status(request, entry_id):
     if status in LibraryEntry.Status.values:
         entry.status = status
         entry.save(update_fields=['status'])
+        invalidate_panel_dashboard_cache()
         messages.success(
             request,
             f'“{entry.game.title}” de {entry.user.username} quedó en {entry.status}.',
@@ -604,6 +698,7 @@ def panel_library_delete(request, entry_id):
     title = entry.game.title
     username = entry.user.username
     entry.delete()
+    invalidate_panel_dashboard_cache()
     messages.success(
         request,
         f'Se quitó “{title}” de la biblioteca de {username}.',

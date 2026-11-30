@@ -19,7 +19,8 @@ from django.core import signing
 from django.core.cache import cache
 from django.core.exceptions import PermissionDenied
 from django.core.paginator import Paginator
-from django.db.models import Count, Exists, OuterRef, Q
+from django.db import DatabaseError, transaction
+from django.db.models import Avg, Count, Exists, OuterRef, Q
 from django.http import Http404, HttpResponse, HttpResponseRedirect, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
@@ -38,7 +39,14 @@ from .forms import (
     PrivacyForm,
     ProfileForm,
 )
-from .models import Discussion, DiscussionReply, Game, LibraryEntry, Profile
+from .models import (
+    Discussion,
+    DiscussionReply,
+    Game,
+    LibraryEntry,
+    LibraryReview,
+    Profile,
+)
 from .platform_views import get_game_rating_context
 from .stats import user_stats
 
@@ -1259,6 +1267,42 @@ def enterprise_dashboard(request):
             discussion_total=Count('discussions', distinct=True),
         ).order_by('-id')
     )
+
+    review_map = {}
+    try:
+        with transaction.atomic():
+            review_rows = (
+                LibraryReview.objects.filter(entry__game__publisher=enterprise)
+                .values('entry__game_id')
+                .annotate(
+                    rating_avg=Avg('rating'),
+                    rating_count=Count('pk'),
+                    liked_count=Count('pk', filter=Q(rating__gte=4)),
+                )
+            )
+            for row in review_rows:
+                total_rev = row['rating_count'] or 0
+                liked_rev = row['liked_count'] or 0
+                avg_raw = float(row['rating_avg']) if row['rating_avg'] is not None else 0.0
+                review_map[row['entry__game_id']] = {
+                    'avg': round(avg_raw, 1) if total_rev else None,
+                    'avg_raw': avg_raw,
+                    'count': total_rev,
+                    'liked': liked_rev,
+                    'approval_pct': round(liked_rev * 100 / total_rev) if total_rev else None,
+                }
+    except DatabaseError:
+        review_map = {}
+
+    for game in games:
+        game.pending_total = max(
+            game.library_total - game.playing_total - game.done_total, 0
+        )
+        rev = review_map.get(game.pk, {})
+        game.rating_avg = rev.get('avg')
+        game.rating_count = rev.get('count', 0)
+        game.approval_pct = rev.get('approval_pct')
+
     published_count = len(games)
     total_saves = sum(game.library_total for game in games)
     playing_count = sum(game.playing_total for game in games)
@@ -1269,6 +1313,20 @@ def enterprise_dashboard(request):
         discussion__game__publisher=enterprise
     ).count()
     completion_rate = round(done_count * 100 / total_saves) if total_saves else 0
+
+    studio_reviews_total = sum(r['count'] for r in review_map.values())
+    studio_liked_total = sum(r['liked'] for r in review_map.values())
+    studio_weighted_sum = sum(r['avg_raw'] * r['count'] for r in review_map.values())
+    studio_avg = (
+        round(studio_weighted_sum / studio_reviews_total, 1)
+        if studio_reviews_total
+        else None
+    )
+    studio_approval = (
+        round(studio_liked_total * 100 / studio_reviews_total)
+        if studio_reviews_total
+        else None
+    )
 
     kpis = [
         {
@@ -1291,10 +1349,61 @@ def enterprise_dashboard(request):
             ),
         },
         {
+            'label': 'Valoraciones',
+            'value': f'★ {studio_avg:.1f}' if studio_reviews_total else '—',
+            'note': (
+                f'{studio_approval}% recomienda ({studio_reviews_total})'
+                if studio_reviews_total
+                else 'Sin reseñas registradas'
+            ),
+        },
+        {
             'label': 'Comunidad',
             'value': threads_count,
             'note': f'{replies_count} comentario{"" if replies_count == 1 else "s"} en tus juegos',
         },
+    ]
+
+    ranked_games = sorted(
+        games, key=lambda item: (-item.library_total, item.title.lower())
+    )[:8]
+    traction_levels = {}
+    for item in ranked_games:
+        if not item.library_total:
+            continue
+        traction_levels[item.title] = {
+            'title': f'Estados en «{item.title}»',
+            'type': 'bar',
+            'horizontal': False,
+            'labels': [
+                LibraryEntry.Status.WANT.value,
+                LibraryEntry.Status.PLAYING.value,
+                LibraryEntry.Status.DONE.value,
+            ],
+            'values': [item.pending_total, item.playing_total, item.done_total],
+            'colors': ['muted', 'lime', 'lilac'],
+            'empty': False,
+            'empty_text': 'Sin partidas en este juego.',
+        }
+
+    studio_charts = [
+        {
+            'id': 'studio-traction',
+            'title': 'Tracción por juego publicado',
+            'note': (
+                f'{total_saves} guardado{"" if total_saves == 1 else "s"} en bibliotecas de jugadores'
+                if total_saves
+                else 'Guardados acumulados por título del estudio'
+            ),
+            'type': 'bar',
+            'horizontal': True,
+            'labels': [item.title for item in ranked_games],
+            'values': [item.library_total for item in ranked_games],
+            'colors': 'lime',
+            'levels': traction_levels,
+            'empty': total_saves == 0,
+            'empty_text': 'Cuando los jugadores guarden tus juegos, verás aquí su tracción comparada.',
+        }
     ]
 
     recent_discussions = list(
@@ -1309,6 +1418,7 @@ def enterprise_dashboard(request):
         'games': games,
         'published_count': published_count,
         'kpis': kpis,
+        'studio_charts': studio_charts,
         'recent_discussions': recent_discussions,
     })
 

@@ -1,5 +1,6 @@
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
+from django.core.cache import cache
 from django.core.paginator import Paginator
 from django.db import DatabaseError, transaction
 from django.db.models import Avg, Count, Q
@@ -17,6 +18,7 @@ from .models import (
     Notification,
     Profile,
 )
+from .panel_views import invalidate_panel_dashboard_cache
 
 SEARCH_TYPES = (
     ('all', 'Todo'),
@@ -113,6 +115,8 @@ def rate_library_entry(request, entry_id):
                 'Las valoraciones aún no están habilitadas en esta base de datos.',
             )
             return _safe_back_redirect(request, 'biblioteca')
+        cache.delete_many([f'iv:rank:{request.user.pk}', 'iv:game-approval'])
+        invalidate_panel_dashboard_cache()
         messages.success(
             request,
             f'Se eliminó tu valoración de «{entry.game.title}».',
@@ -144,6 +148,8 @@ def rate_library_entry(request, entry_id):
         )
         return _safe_back_redirect(request, 'biblioteca')
 
+    cache.delete_many([f'iv:rank:{request.user.pk}', 'iv:game-approval'])
+    invalidate_panel_dashboard_cache()
     messages.success(
         request,
         f'Guardaste {rating_value} ★ para «{entry.game.title}».',

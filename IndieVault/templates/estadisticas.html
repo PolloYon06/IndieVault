@@ -31,6 +31,33 @@
         </div>
     {% endif %}
 
+    <div class="player-progress-grid" aria-label="Rango comunitario y tasa de finalización">
+        {% rank_progress user %}
+
+        <section class="completion-card" aria-labelledby="completion-rate-title">
+            <div class="completion-head">
+                <div>
+                    <p class="panel-kicker">Ritmo de biblioteca</p>
+                    <h2 id="completion-rate-title">Tasa de finalización</h2>
+                </div>
+                <strong class="completion-pct">{{ completion_rate }}%</strong>
+            </div>
+            <div class="completion-track" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="{{ completion_rate }}" aria-label="Tasa de juegos terminados">
+                <span class="completion-fill" style="width: {{ completion_rate }}%"></span>
+            </div>
+            <p class="completion-note">
+                {% if total_entries %}
+                    Has completado <strong>{{ done_count }}</strong> de <strong>{{ total_entries }}</strong> juego{{ total_entries|pluralize }} guardado{{ total_entries|pluralize }}.
+                {% else %}
+                    Guarda juegos en tu biblioteca para medir tu avance de finalización.
+                {% endif %}
+                {% if total_reviews %}
+                    · Nota media otorgada: <strong>★ {{ avg_rating|floatformat:1 }}</strong> ({{ total_reviews }}).
+                {% endif %}
+            </p>
+        </section>
+    </div>
+
     <div class="panel-split">
         <section class="panel-card" aria-labelledby="playing-now-title">
             <header class="panel-card-head">
@@ -83,6 +110,77 @@
                     </li>
                 {% empty %}
                     <li class="panel-empty">Aún no has participado en temas de la comunidad.</li>
+                {% endfor %}
+            </ul>
+        </section>
+    </div>
+
+    <div class="panel-split dashboard-section">
+        <section class="panel-card" aria-labelledby="rating-distribution-title">
+            <header class="panel-card-head">
+                <div>
+                    <p class="panel-kicker">Tus valoraciones</p>
+                    <h2 id="rating-distribution-title">Distribución de estrellas</h2>
+                </div>
+                <span class="panel-row-meta">
+                    {% if total_reviews %}
+                        ★ {{ avg_rating|floatformat:1 }} media ({{ total_reviews }})
+                    {% else %}
+                        Sin valoraciones aún
+                    {% endif %}
+                </span>
+            </header>
+
+            <ul class="rating-dist-list" aria-label="Conteo de valoraciones de 1 a 5 estrellas">
+                {% for row in rating_distribution %}
+                    <li class="rating-dist-row">
+                        <span class="rating-dist-label">{{ row.stars }} ★</span>
+                        <span class="rating-dist-bar" aria-hidden="true">
+                            <span class="rating-dist-fill" style="width: {{ row.pct }}%"></span>
+                        </span>
+                        <span class="rating-dist-count">{{ row.count }}</span>
+                    </li>
+                {% endfor %}
+            </ul>
+        </section>
+
+        <section class="panel-card" aria-labelledby="unrated-done-title">
+            <header class="panel-card-head">
+                <div>
+                    <p class="panel-kicker">Pendientes de nota</p>
+                    <h2 id="unrated-done-title">Terminados sin valorar</h2>
+                </div>
+                <a class="panel-link" href="{% url 'biblioteca' %}">Ir a biblioteca ↗</a>
+            </header>
+
+            <ul class="panel-list">
+                {% for entry in unrated_done_entries %}
+                    <li class="panel-row">
+                        <div class="panel-row-main">
+                            <a class="panel-row-title" href="{% url 'game_detail' entry.game.slug %}">{{ entry.game.title }}</a>
+                            <span class="panel-row-meta">{{ entry.game.studio }}{% if entry.game.year %} · {{ entry.game.year }}{% endif %}</span>
+                        </div>
+                        <form class="quick-rate-form" method="post" action="{% url 'rate_library_entry' entry.id %}">
+                            {% csrf_token %}
+                            <input type="hidden" name="next" value="{% url 'estadisticas' %}">
+                            <select class="filter-select quick-rate-select" name="rating" aria-label="Puntuar {{ entry.game.title }}" required>
+                                <option value="5">5 ★</option>
+                                <option value="4">4 ★</option>
+                                <option value="3">3 ★</option>
+                                <option value="2">2 ★</option>
+                                <option value="1">1 ★</option>
+                            </select>
+                            <button class="button ghost small" type="submit">Valorar</button>
+                        </form>
+                    </li>
+                {% empty %}
+                    <li class="panel-empty">
+                        {% if done_count %}
+                            ¡Al día! Ya valoraste todos tus juegos terminados.
+                        {% else %}
+                            Marca un juego como «Terminado» para puntuarlo desde aquí.
+                        {% endif %}
+                    </li>
                 {% endfor %}
             </ul>
         </section>

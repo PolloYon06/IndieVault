@@ -1,11 +1,12 @@
 from collections import Counter
 
 from django.contrib.auth import get_user_model
+from django.db import DatabaseError, transaction
 from django.db.models import Count, Q
 from django.urls import reverse
 from django.utils import timezone
 
-from .models import Discussion, DiscussionReply, Game, LibraryEntry
+from .models import Discussion, DiscussionReply, Game, LibraryEntry, LibraryReview
 
 MONTH_ABBR = ['ene', 'feb', 'mar', 'abr', 'may', 'jun',
               'jul', 'ago', 'sep', 'oct', 'nov', 'dic']
@@ -162,6 +163,46 @@ def user_stats(user):
         if entry.status == LibraryEntry.Status.PLAYING.value
     ][:6]
 
+    reviews_by_entry = {}
+    try:
+        with transaction.atomic():
+            for row in LibraryReview.objects.filter(entry__user=user).values(
+                'entry_id', 'rating'
+            ):
+                reviews_by_entry[row['entry_id']] = row['rating']
+    except DatabaseError:
+        reviews_by_entry = {}
+
+    rating_counts = Counter(reviews_by_entry.values())
+    total_reviews = len(reviews_by_entry)
+    avg_rating = (
+        round(sum(reviews_by_entry.values()) / total_reviews, 1)
+        if total_reviews
+        else None
+    )
+    rating_distribution = [
+        {
+            'stars': stars,
+            'count': rating_counts.get(stars, 0),
+            'pct': (
+                round(rating_counts.get(stars, 0) * 100 / total_reviews)
+                if total_reviews
+                else 0
+            ),
+        }
+        for stars in range(5, 0, -1)
+    ]
+
+    unrated_done_entries = sorted(
+        (
+            entry
+            for entry in entries
+            if entry.status == LibraryEntry.Status.DONE.value
+            and entry.pk not in reviews_by_entry
+        ),
+        key=lambda item: -item.pk,
+    )[:5]
+
     recent_threads = list(
         Discussion.objects.filter(Q(author=user) | Q(replies__author=user))
         .select_related('game', 'author')
@@ -234,6 +275,13 @@ def user_stats(user):
         'recent_threads': recent_threads,
         'charts': charts,
         'coverage': coverage,
+        'completion_rate': progress,
+        'total_entries': total_entries,
+        'done_count': done,
+        'total_reviews': total_reviews,
+        'avg_rating': avg_rating,
+        'rating_distribution': rating_distribution,
+        'unrated_done_entries': unrated_done_entries,
     }
 
 
