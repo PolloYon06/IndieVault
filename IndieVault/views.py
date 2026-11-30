@@ -29,6 +29,7 @@ from django.utils.dateparse import parse_datetime
 from django.utils.http import url_has_allowed_host_and_scheme
 from django.views.decorators.http import require_POST
 
+from .catalog_helpers import CATALOG_EXTRA_SORT_VALUES, filter_and_sort_catalog
 from .forms import (
     AccountCreateForm,
     AppearanceForm,
@@ -204,6 +205,7 @@ def explorar_catalogo(request):
     sort = request.GET.get('sort', '')
     price = request.GET.get('price', '')
     source = request.GET.get('source', '')
+    rated = request.GET.get('rated', '')
 
     if source == 'studios':
         games = games.filter(publisher__isnull=False)
@@ -234,7 +236,10 @@ def explorar_catalogo(request):
             cap = cap.quantize(Decimal('0.01'), rounding=ROUND_CEILING)
             games = games.filter(price__gt=0, price__lt=cap)
 
-    if sort == 'az':
+    rated_only = rated == '1'
+    if sort in CATALOG_EXTRA_SORT_VALUES or rated_only:
+        games, sort, rated_only = filter_and_sort_catalog(games, sort, rated_only)
+    elif sort == 'az':
         games = games.order_by('title', 'pk')
     elif sort == 'za':
         games = games.order_by('-title', 'pk')
@@ -283,6 +288,7 @@ def explorar_catalogo(request):
         'sort': sort,
         'price': price,
         'source': source,
+        'rated': '1' if rated_only else '',
     }.items():
         if value:
             catalog_params[name] = value
@@ -322,6 +328,8 @@ def explorar_catalogo(request):
         'sort': sort,
         'price': price,
         'source': source,
+        'rated': '1' if rated_only else '',
+        'rated_only': rated_only,
         'in_library': in_library,
     })
 
@@ -385,6 +393,7 @@ def game_detail(request, slug):
         'discussions': discussions,
         'recent_replies': recent_replies,
         'discussion_count': Discussion.objects.filter(game=game).count(),
+        'library_statuses': LibraryEntry.Status.choices,
         **rating_ctx,
     })
 
@@ -455,6 +464,18 @@ def remove_from_library(request, game_id):
     return _back_redirect(request)
 
 
+def _safe_next_redirect(request, fallback_url_name='biblioteca'):
+    """Redirige a `next` solo cuando pertenece al mismo host y esquema."""
+    next_url = request.POST.get('next') or request.GET.get('next')
+    if next_url and url_has_allowed_host_and_scheme(
+        next_url,
+        allowed_hosts={request.get_host()},
+        require_https=request.is_secure(),
+    ):
+        return HttpResponseRedirect(next_url)
+    return redirect(fallback_url_name)
+
+
 @login_required
 @require_POST
 def update_library_status(request, entry_id):
@@ -474,7 +495,7 @@ def update_library_status(request, entry_id):
             f'“{entry.game.title}” ahora está en {entry.status}.',
         )
 
-    return redirect('biblioteca')
+    return _safe_next_redirect(request, 'biblioteca')
 
 
 def custom_404(request, exception=None):
@@ -491,14 +512,38 @@ def biblioteca(request):
         ('Jugando', 'En curso'),
         ('Terminados', 'Terminado'),
     ]
+    entries = list(
+        LibraryEntry.objects.filter(user=request.user)
+        .select_related('game')
+        .order_by('-id')
+    )
+    reviews_by_entry = {}
+    if entries:
+        entry_ids = [entry.pk for entry in entries]
+        try:
+            with transaction.atomic():
+                reviews_by_entry = {
+                    review.entry_id: review
+                    for review in LibraryReview.objects.filter(entry_id__in=entry_ids)
+                }
+        except DatabaseError:
+            reviews_by_entry = {}
+
+    grouped = {status: [] for _, status in groups}
+    for entry in entries:
+        review_obj = reviews_by_entry.get(entry.pk)
+        entry.cached_rating = review_obj.rating if review_obj is not None else None
+        entry.cached_review = review_obj.review if review_obj is not None else ''
+        entry.cached_rating_stars = review_obj.rating_stars() if review_obj is not None else ''
+        if entry.status in grouped:
+            grouped[entry.status].append(entry)
+
     group_data = [
         {
             'title': title,
             'status': status,
-            'count': LibraryEntry.objects.filter(user=request.user, status=status).count(),
-            'entries': LibraryEntry.objects.filter(
-                user=request.user, status=status
-            ).select_related('game'),
+            'count': len(grouped[status]),
+            'entries': grouped[status],
         }
         for title, status in groups
     ]
@@ -1351,6 +1396,8 @@ def enterprise_dashboard(request):
         {
             'label': 'Valoraciones',
             'value': f'★ {studio_avg:.1f}' if studio_reviews_total else '—',
+            'decimal_value': studio_avg if studio_reviews_total else None,
+            'studio_avg': studio_avg,
             'note': (
                 f'{studio_approval}% recomienda ({studio_reviews_total})'
                 if studio_reviews_total

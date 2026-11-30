@@ -3595,6 +3595,43 @@ a.panel-row-title:hover { color: var(--lime); }
     gap: 12px clamp(14px, 1.8vw, 24px);
 }
 
+@media (min-width: 1180px) {
+    .site-header {
+        gap: clamp(14px, 1.8vw, 24px);
+    }
+
+    .brand {
+        flex: 0 0 auto;
+    }
+
+    .site-nav {
+        flex-wrap: nowrap;
+        gap: clamp(10px, 1.15vw, 18px);
+    }
+
+    .site-nav a {
+        padding-block: 4px;
+        font-size: clamp(0.8rem, 0.78rem + 0.14vw, 0.9rem);
+        white-space: nowrap;
+    }
+
+    .nav-logout button {
+        font-size: clamp(0.8rem, 0.78rem + 0.14vw, 0.88rem);
+        white-space: nowrap;
+    }
+
+    .nav-user {
+        max-width: clamp(72px, 8vw, 120px);
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+    }
+
+    .theme-toggle {
+        flex: none;
+    }
+}
+
 .nav-notif {
     display: inline-flex;
     align-items: center;
@@ -4184,6 +4221,62 @@ body { --accent: var(--lime); }
 .detail-side .detail-actions .button,
 .detail-side .library-toggle-side button { width: 100%; justify-content: center; text-align: center; }
 .detail-side .library-toggle-side { margin: 0; }
+
+.detail-status-form {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    margin: 0;
+}
+
+.detail-status-select {
+    width: 100%;
+    padding: 10px 14px;
+    border: 1px solid var(--line);
+    border-radius: 12px;
+    background: var(--panel);
+    color: var(--ink);
+    font: inherit;
+    font-size: 0.86rem;
+    font-weight: 600;
+    cursor: pointer;
+    transition: border-color 160ms ease;
+}
+
+.detail-status-select:hover {
+    border-color: var(--lime);
+}
+
+.detail-status-select:focus-visible {
+    outline: 2px solid var(--lime);
+    outline-offset: 2px;
+}
+
+.detail-rate-link {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 100%;
+    padding: 8px 12px;
+    border: 1px solid var(--line);
+    border-radius: 12px;
+    color: var(--muted);
+    font-size: 0.82rem;
+    font-weight: 650;
+    text-decoration: none;
+    text-align: center;
+    transition: border-color 160ms ease, color 160ms ease;
+}
+
+.detail-rate-link:hover {
+    border-color: var(--lime);
+    color: var(--lime);
+}
+
+.detail-rate-link:focus-visible {
+    outline: 2px solid var(--lime);
+    outline-offset: 2px;
+}
 
 .steam-button {
     display: inline-flex;

@@ -17,7 +17,7 @@
 
         <header class="detail-head">
             <h1 id="detail-title">{{ game.title }}</h1>
-            <p class="detail-studio">{% if game.studio %}{{ game.studio }}{% endif %}{% if game.year %} · {{ game.year }}{% endif %}</p>
+            <p class="detail-studio">{% if game.studio %}<a class="detail-studio-link" href="{% url 'explorar_catalogo' %}?q={{ game.studio|urlencode }}">{{ game.studio }}</a>{% endif %}{% if game.year %} · {{ game.year }}{% endif %}</p>
             {% if game.publisher %}
                 <p class="detail-publisher"><span class="badge lilac">Publicado en IndieVault · {{ game.publisher.studio_name }}</span>{% if game.publisher.is_verified %} <span class="badge ok">✓ Estudio verificado</span>{% endif %}</p>
             {% endif %}
@@ -142,6 +142,20 @@
                         {% elif user.is_authenticated %}
                             {% if in_library %}
                                 {% include 'partials/_library_toggle.html' with game=game saved=True variant='side' %}
+                                <form class="entry-status-form detail-status-form" method="post" action="{% url 'update_library_status' in_library.id %}">
+                                    {% csrf_token %}
+                                    <input type="hidden" name="next" value="{{ request.get_full_path }}">
+                                    <label class="sr-only" for="detail-status-{{ in_library.id }}">Estado de {{ game.title }}</label>
+                                    <select id="detail-status-{{ in_library.id }}" name="status">
+                                        {% for value, label in library_statuses %}
+                                            <option value="{{ value }}"{% if in_library.status == value %} selected{% endif %}>{{ label }}</option>
+                                        {% endfor %}
+                                    </select>
+                                    <button class="button small library" type="submit">Actualizar</button>
+                                </form>
+                                {% if in_library.status == 'Terminado' %}
+                                    <a class="button ghost small" href="#ratings-title">Valorar ahora ↓</a>
+                                {% endif %}
                             {% else %}
                                 {% include 'partials/_library_toggle.html' with game=game saved=False variant='side' %}
                             {% endif %}

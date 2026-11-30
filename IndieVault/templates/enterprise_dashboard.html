@@ -35,7 +35,7 @@
             {% for kpi in kpis %}
                 <div class="kpi-card">
                     <span class="kpi-label">{{ kpi.label }}</span>
-                    <strong class="kpi-value">{{ kpi.value }}</strong>
+                    <strong class="kpi-value">{% if kpi.decimal_value %}★ {{ kpi.decimal_value|floatformat:1 }}{% else %}{{ kpi.value }}{% endif %}</strong>
                     <span class="kpi-note">{{ kpi.note }}</span>
                 </div>
             {% endfor %}

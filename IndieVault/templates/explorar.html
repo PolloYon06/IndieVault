@@ -75,6 +75,8 @@
                         <option value="price_desc"{% if sort == 'price_desc' %} selected{% endif %}>Precio mayor a menor</option>
                         <option value="newest"{% if sort == 'newest' %} selected{% endif %}>Más recientes por lanzamiento</option>
                         <option value="added"{% if sort == 'added' %} selected{% endif %}>Últimas incorporaciones</option>
+                        <option value="popular"{% if sort == 'popular' %} selected{% endif %}>Más guardados</option>
+                        <option value="top_rated"{% if sort == 'top_rated' %} selected{% endif %}>Mejor valorados</option>
                     </select>
                     <select class="filter-select" name="price" aria-label="Filtrar por precio">
                         <option value=""{% if price == '' %} selected{% endif %}>Cualquier precio</option>
@@ -84,6 +86,10 @@
                         {% if custom_price_label %}
                             <option value="{{ price }}" selected>{{ custom_price_label }}</option>
                         {% endif %}
+                    </select>
+                    <select class="filter-select" name="rated" aria-label="Filtrar por valoraciones">
+                        <option value=""{% if rated != '1' and not rated_only %} selected{% endif %}>Todas</option>
+                        <option value="1"{% if rated == '1' or rated_only %} selected{% endif %}>Solo con valoraciones</option>
                     </select>
                     <button class="button" type="submit">Buscar</button>
                 </form>

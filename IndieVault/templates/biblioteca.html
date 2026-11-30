@@ -43,11 +43,11 @@
                 </form>
                 {% if entry.status == 'Terminado' %}
                 <div class="entry-rating-panel">
-                    {% if entry.rating %}
+                    {% if entry.cached_rating %}
                         <div class="entry-rating-current">
-                            <span class="rating-stars" aria-label="{{ entry.rating }} de 5 estrellas">{{ entry.rating_stars }}</span>
-                            {% if entry.review %}
-                                <p class="entry-review-text">«{{ entry.review }}»</p>
+                            <span class="rating-stars" aria-label="{{ entry.cached_rating }} de 5 estrellas">{{ entry.cached_rating_stars }}</span>
+                            {% if entry.cached_review %}
+                                <p class="entry-review-text">«{{ entry.cached_review }}»</p>
                             {% endif %}
                         </div>
                     {% endif %}
@@ -57,12 +57,12 @@
                         <select id="rating-{{ entry.id }}" name="rating">
                             <option value="">Sin valorar</option>
                             {% for value, label in entry.RATING_CHOICES %}
-                                <option value="{{ value }}"{% if entry.rating == value %} selected{% endif %}>{{ label }}</option>
+                                <option value="{{ value }}"{% if entry.cached_rating == value %} selected{% endif %}>{{ label }}</option>
                             {% endfor %}
                         </select>
                         <label class="sr-only" for="review-{{ entry.id }}">Micro-reseña de {{ entry.game.title }}</label>
-                        <input id="review-{{ entry.id }}" type="text" name="review" value="{{ entry.review }}" maxlength="280" placeholder="Micro-reseña opcional (máx. 280 caracteres)…">
-                        <button class="button small library" type="submit">{% if entry.rating %}Guardar valoración{% else %}Valorar{% endif %}</button>
+                        <input id="review-{{ entry.id }}" type="text" name="review" value="{{ entry.cached_review }}" maxlength="280" placeholder="Micro-reseña opcional (máx. 280 caracteres)…">
+                        <button class="button small library" type="submit">{% if entry.cached_rating %}Guardar valoración{% else %}Valorar{% endif %}</button>
                     </form>
                 </div>
                 {% endif %}
