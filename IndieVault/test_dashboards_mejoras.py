@@ -207,13 +207,25 @@ class PlayerDashboardEnhancementsTests(TestCase):
         cache.clear()
 
     def test_estadisticas_shows_rank_completion_distribution_and_quick_rate(self):
+        Discussion.objects.create(
+            author=self.player,
+            game=self.done_rated,
+            title='Opinión sobre el final',
+            body='Gran cierre.',
+            category=Discussion.Category.HELP,
+        )
+
         self.client.force_login(self.player)
         response = self.client.get(reverse('estadisticas'))
         self.assertEqual(response.status_code, 200)
+        self.assertNotContains(response, 'kpi-grid')
         self.assertContains(response, 'rank-progress-track')
         self.assertContains(response, 'Tasa de finalización')
         self.assertContains(response, '67%')
         self.assertContains(response, 'Distribución de estrellas')
+        self.assertContains(response, 'Actividad en comunidad')
+        self.assertContains(response, 'user-ratings')
+        self.assertContains(response, 'user-community')
         self.assertContains(response, 'Terminados sin valorar')
         self.assertContains(response, 'Terminado Pendiente Nota')
         self.assertContains(
@@ -223,7 +235,11 @@ class PlayerDashboardEnhancementsTests(TestCase):
             response, reverse('rate_library_entry', args=[self.playing_entry.id])
         )
 
-        # Puntuar desde /estadisticas/ redirige de vuelta y actualiza ambos bloques.
+        chart_ids = {chart['id']: chart for chart in response.context['charts']}
+        self.assertIn('4 ★', chart_ids['user-ratings']['levels'])
+        self.assertIn(Discussion.Category.HELP.label, chart_ids['user-community']['levels'])
+
+        # Puntuar desde /estadisticas/ redirige de vuelta y actualiza los gráficos.
         rate_resp = self.client.post(
             reverse('rate_library_entry', args=[self.unrated_entry.id]),
             {'rating': '5', 'next': reverse('estadisticas')},
@@ -232,4 +248,6 @@ class PlayerDashboardEnhancementsTests(TestCase):
 
         refreshed = self.client.get(reverse('estadisticas'))
         self.assertContains(refreshed, '¡Al día! Ya valoraste todos tus juegos terminados.')
-        self.assertContains(refreshed, '★ 4,5 media (2)')
+        self.assertContains(refreshed, '★ 4,5')
+        refreshed_charts = {chart['id']: chart for chart in refreshed.context['charts']}
+        self.assertEqual(refreshed_charts['user-ratings']['values'], [1, 1, 0, 0, 0])

@@ -19,18 +19,6 @@
         <a class="button ghost" href="{% url 'perfil' %}">Mi perfil</a>
     </div>
 
-    {% if kpis %}
-        <div class="kpi-grid" aria-label="Resumen personal">
-            {% for kpi in kpis %}
-                <a class="kpi-card" href="{{ kpi.href }}">
-                    <span class="kpi-label">{{ kpi.label }}</span>
-                    <strong class="kpi-value">{{ kpi.value }}</strong>
-                    <span class="kpi-note">{{ kpi.note }}</span>
-                </a>
-            {% endfor %}
-        </div>
-    {% endif %}
-
     <div class="player-progress-grid" aria-label="Rango comunitario y tasa de finalización">
         {% rank_progress user %}
 
@@ -83,63 +71,6 @@
                     </li>
                 {% empty %}
                     <li class="panel-empty">No tienes juegos marcados como «En curso» en este momento.</li>
-                {% endfor %}
-            </ul>
-        </section>
-
-        <section class="panel-card" aria-labelledby="player-community-title">
-            <header class="panel-card-head">
-                <div>
-                    <p class="panel-kicker">Conversaciones</p>
-                    <h2 id="player-community-title">Tu actividad en comunidad</h2>
-                </div>
-                <a class="panel-link" href="{% url 'community' %}">Ver foro ↗</a>
-            </header>
-
-            <ul class="panel-list">
-                {% for thread in recent_threads %}
-                    <li class="panel-row">
-                        <div class="panel-row-main">
-                            <a class="panel-row-title" href="{% url 'discussion_detail' thread.id %}">{{ thread.title }}</a>
-                            <span class="panel-row-meta">
-                                {% if thread.game %}{{ thread.game.title }}{% else %}Comunidad general{% endif %}
-                                · {{ thread.reply_count }} respuesta{{ thread.reply_count|pluralize }}
-                            </span>
-                        </div>
-                        <a class="panel-mini-link" href="{% url 'discussion_detail' thread.id %}">Abrir</a>
-                    </li>
-                {% empty %}
-                    <li class="panel-empty">Aún no has participado en temas de la comunidad.</li>
-                {% endfor %}
-            </ul>
-        </section>
-    </div>
-
-    <div class="panel-split dashboard-section">
-        <section class="panel-card" aria-labelledby="rating-distribution-title">
-            <header class="panel-card-head">
-                <div>
-                    <p class="panel-kicker">Tus valoraciones</p>
-                    <h2 id="rating-distribution-title">Distribución de estrellas</h2>
-                </div>
-                <span class="panel-row-meta">
-                    {% if total_reviews %}
-                        ★ {{ avg_rating|floatformat:1 }} media ({{ total_reviews }})
-                    {% else %}
-                        Sin valoraciones aún
-                    {% endif %}
-                </span>
-            </header>
-
-            <ul class="rating-dist-list" aria-label="Conteo de valoraciones de 1 a 5 estrellas">
-                {% for row in rating_distribution %}
-                    <li class="rating-dist-row">
-                        <span class="rating-dist-label">{{ row.stars }} ★</span>
-                        <span class="rating-dist-bar" aria-hidden="true">
-                            <span class="rating-dist-fill" style="width: {{ row.pct }}%"></span>
-                        </span>
-                        <span class="rating-dist-count">{{ row.count }}</span>
-                    </li>
                 {% endfor %}
             </ul>
         </section>
@@ -210,6 +141,33 @@
             </article>
         {% endfor %}
     </div>
+
+    <section class="panel-card dashboard-section" aria-labelledby="player-community-title">
+        <header class="panel-card-head">
+            <div>
+                <p class="panel-kicker">Conversaciones</p>
+                <h2 id="player-community-title">Tu actividad en comunidad</h2>
+            </div>
+            <a class="panel-link" href="{% url 'community' %}">Ver foro ↗</a>
+        </header>
+
+        <ul class="panel-list">
+            {% for thread in recent_threads %}
+                <li class="panel-row">
+                    <div class="panel-row-main">
+                        <a class="panel-row-title" href="{% url 'discussion_detail' thread.id %}">{{ thread.title }}</a>
+                        <span class="panel-row-meta">
+                            {% if thread.game %}{{ thread.game.title }}{% else %}Comunidad general{% endif %}
+                            · {{ thread.reply_count }} respuesta{{ thread.reply_count|pluralize }}
+                        </span>
+                    </div>
+                    <a class="panel-mini-link" href="{% url 'discussion_detail' thread.id %}">Abrir</a>
+                </li>
+            {% empty %}
+                <li class="panel-empty">Aún no has participado en temas de la comunidad.</li>
+            {% endfor %}
+        </ul>
+    </section>
 </section>
 
 {{ charts|json_script:"chart-specs" }}

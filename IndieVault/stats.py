@@ -180,18 +180,23 @@ def user_stats(user):
         if total_reviews
         else None
     )
-    rating_distribution = [
-        {
-            'stars': stars,
-            'count': rating_counts.get(stars, 0),
-            'pct': (
-                round(rating_counts.get(stars, 0) * 100 / total_reviews)
-                if total_reviews
-                else 0
-            ),
-        }
-        for stars in range(5, 0, -1)
-    ]
+
+    games_by_rating = {stars: [] for stars in range(1, 6)}
+    for entry in entries:
+        stars = reviews_by_entry.get(entry.pk)
+        if stars in games_by_rating:
+            games_by_rating[stars].append(entry.game)
+
+    rating_labels = [f'{stars} ★' for stars in range(5, 0, -1)]
+    rating_values = [rating_counts.get(stars, 0) for stars in range(5, 0, -1)]
+    rating_levels = {}
+    for stars in range(5, 0, -1):
+        rated_games = games_by_rating.get(stars, [])
+        if rated_games:
+            rating_levels[f'{stars} ★'] = _top_genre_level(
+                rated_games,
+                f'Géneros valorados con {stars} ★',
+            )
 
     unrated_done_entries = sorted(
         (
@@ -202,6 +207,33 @@ def user_stats(user):
         ),
         key=lambda item: -item.pk,
     )[:5]
+
+    thread_cats = Counter(
+        Discussion.objects.filter(author=user).values_list('category', flat=True)
+    )
+    reply_cats = Counter(
+        DiscussionReply.objects.filter(author=user).values_list(
+            'discussion__category', flat=True
+        )
+    )
+    community_labels = []
+    community_values = []
+    community_levels = {}
+    for cat_value, cat_label in Discussion.Category.choices:
+        t_count = thread_cats.get(cat_value, 0)
+        r_count = reply_cats.get(cat_value, 0)
+        total_cat = t_count + r_count
+        if total_cat:
+            community_labels.append(cat_label)
+            community_values.append(total_cat)
+            community_levels[cat_label] = _level(
+                f'Aportes en «{cat_label}»',
+                ['Temas creados', 'Respuestas'],
+                [t_count, r_count],
+                colors=['lilac', 'lime'],
+                horizontal=False,
+                empty_text='Sin aportes en esta categoría.',
+            )
 
     recent_threads = list(
         Discussion.objects.filter(Q(author=user) | Q(replies__author=user))
@@ -262,6 +294,36 @@ def user_stats(user):
             'empty': total_games == 0,
             'empty_text': 'El catálogo está vacío.',
         },
+        {
+            'id': 'user-ratings',
+            'title': 'Distribución de estrellas',
+            'note': (
+                f'★ {avg_rating:.1f} de media en {_plural(total_reviews, "valoración", "valoraciones")}'
+                if total_reviews
+                else 'Puntúa tus juegos terminados'
+            ),
+            'type': 'bar',
+            'horizontal': False,
+            'labels': rating_labels,
+            'values': rating_values,
+            'colors': 'lilac',
+            'levels': rating_levels,
+            'empty': total_reviews == 0,
+            'empty_text': 'Aún no has valorado ningún juego terminado.',
+        },
+        {
+            'id': 'user-community',
+            'title': 'Actividad en comunidad',
+            'note': f'{discussions_count} tema{"" if discussions_count == 1 else "s"} · {replies_count} comentario{"" if replies_count == 1 else "s"}',
+            'type': 'bar',
+            'horizontal': True,
+            'labels': community_labels,
+            'values': community_values,
+            'colors': 'lime',
+            'levels': community_levels,
+            'empty': community_total == 0,
+            'empty_text': 'Participa en el foro para ver tu actividad por categoría.',
+        },
     ]
 
     return {
@@ -280,7 +342,6 @@ def user_stats(user):
         'done_count': done,
         'total_reviews': total_reviews,
         'avg_rating': avg_rating,
-        'rating_distribution': rating_distribution,
         'unrated_done_entries': unrated_done_entries,
     }
 
