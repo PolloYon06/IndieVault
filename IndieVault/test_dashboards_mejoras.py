@@ -14,6 +14,7 @@ from .models import (
     LibraryReview,
 )
 from .panel_views import PANEL_METRICS_CACHE_PREFIX
+from .templatetags.indievault_tags import game_approval
 
 
 class EnterpriseDashboardEnhancementsTests(TestCase):
@@ -169,6 +170,30 @@ class AdminDashboardEnhancementsTests(TestCase):
         self.assertRedirects(create_resp, reverse('panel_games'))
         self.assertIsNone(cache.get(f'{PANEL_METRICS_CACHE_PREFIX}7d'))
 
+    def test_admin_charts_include_maintainer_navigation_links(self):
+        self.client.force_login(self.staff)
+        dashboard = self.client.get(reverse('panel_dashboard'))
+        self.assertEqual(dashboard.status_code, 200)
+        self.assertContains(dashboard, 'Ver juegos ↗')
+        self.assertContains(dashboard, 'Ver usuarios ↗')
+        self.assertContains(dashboard, 'Ver empresas ↗')
+        self.assertContains(
+            dashboard, f'{reverse("panel_games")}?q=Estudio%20Ok'
+        )
+
+        stats_resp = self.client.get(reverse('panel_stats'))
+        self.assertEqual(stats_resp.status_code, 200)
+        self.assertContains(stats_resp, 'Ver biblioteca ↗')
+        charts = {c['id']: c for c in stats_resp.context['charts']}
+        self.assertEqual(
+            charts['admin-genres']['levels']['Aventura']['action_url'],
+            f'{reverse("panel_games")}?q=Aventura',
+        )
+        self.assertEqual(
+            charts['admin-price']['levels']['Gratis']['action_url'],
+            f'{reverse("panel_games")}?price=free',
+        )
+
 
 class PlayerDashboardEnhancementsTests(TestCase):
     def setUp(self):
@@ -218,7 +243,8 @@ class PlayerDashboardEnhancementsTests(TestCase):
         self.client.force_login(self.player)
         response = self.client.get(reverse('estadisticas'))
         self.assertEqual(response.status_code, 200)
-        self.assertNotContains(response, 'kpi-grid')
+        self.assertContains(response, 'kpi-grid')
+        self.assertContains(response, 'En mi biblioteca')
         self.assertContains(response, 'rank-progress-track')
         self.assertContains(response, 'Tasa de finalización')
         self.assertContains(response, '67%')
@@ -239,12 +265,16 @@ class PlayerDashboardEnhancementsTests(TestCase):
         self.assertIn('4 ★', chart_ids['user-ratings']['levels'])
         self.assertIn(Discussion.Category.HELP.label, chart_ids['user-community']['levels'])
 
-        # Puntuar desde /estadisticas/ redirige de vuelta y actualiza los gráficos.
+        # Precargar caché de aprobación para confirmar que se invalida al calificar.
+        self.assertIsNone(game_approval(self.done_unrated))
+
+        # Puntuar desde /estadisticas/ redirige de vuelta y actualiza gráficos + aprobación.
         rate_resp = self.client.post(
             reverse('rate_library_entry', args=[self.unrated_entry.id]),
             {'rating': '5', 'next': reverse('estadisticas')},
         )
         self.assertRedirects(rate_resp, reverse('estadisticas'))
+        self.assertEqual(game_approval(self.done_unrated), {'pct': 100, 'count': 1})
 
         refreshed = self.client.get(reverse('estadisticas'))
         self.assertContains(refreshed, '¡Al día! Ya valoraste todos tus juegos terminados.')

@@ -1,6 +1,13 @@
 <article class="stat-card{% if chart.wide %} wide{% endif %}">
     <header class="stat-head">
-        <h2>{{ chart.title }}</h2>
+        {% if chart.action_url %}
+            <div class="stat-head-row">
+                <h2>{{ chart.title }}</h2>
+                <a class="panel-link stat-head-link" href="{{ chart.action_url }}">{{ chart.action_label|default:"Abrir mantenedor" }} ↗</a>
+            </div>
+        {% else %}
+            <h2>{{ chart.title }}</h2>
+        {% endif %}
         <p>{{ chart.note }}</p>
     </header>
 
@@ -27,13 +34,14 @@
     {% elif chart.type == 'mosaic' %}
         <div class="mosaic" role="img" aria-label="{{ chart.title }}">
             {% for block in chart.blocks %}
-                <div class="mosaic-block tone-{{ block.tone }}"
-                     style="flex: {{ block.percent }} 1 0;"
-                     title="{{ block.label }}: {{ block.value }} juegos ({{ block.percent }}%)">
+                <a class="mosaic-block tone-{{ block.tone }}"
+                   href="{% url 'panel_games' %}?q={{ block.label|urlencode }}"
+                   style="flex: {{ block.percent }} 1 0;"
+                   title="Filtrar {{ block.label }} en Juegos: {{ block.value }} juegos ({{ block.percent }}%)">
                     <span class="mosaic-label">{{ block.label }}</span>
                     <strong class="mosaic-value">{{ block.value }}</strong>
                     <span class="mosaic-share">{{ block.percent }}%</span>
-                </div>
+                </a>
             {% endfor %}
         </div>
     {% else %}

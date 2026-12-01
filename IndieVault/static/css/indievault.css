@@ -4705,3 +4705,39 @@ body { --accent: var(--lime); }
         justify-content: flex-end;
     }
 }
+
+.stat-head-row {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 10px;
+}
+
+.stat-head-link {
+    flex-shrink: 0;
+    font-size: 0.76rem;
+    white-space: nowrap;
+}
+
+.chart-level-actions {
+    display: inline-flex;
+    align-items: center;
+    gap: 10px;
+    flex-shrink: 0;
+}
+
+.chart-level-link {
+    font-size: 0.76rem;
+    white-space: nowrap;
+}
+
+a.mosaic-block {
+    color: inherit;
+    text-decoration: none;
+    transition: filter 160ms ease;
+}
+
+a.mosaic-block:hover,
+a.mosaic-block:focus-visible {
+    filter: brightness(1.14);
+}

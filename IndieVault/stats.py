@@ -1,4 +1,5 @@
 from collections import Counter
+from urllib.parse import urlencode
 
 from django.contrib.auth import get_user_model
 from django.db import DatabaseError, transaction
@@ -31,9 +32,10 @@ def _genres_counter(games):
 
 
 def _level(title, labels, values, colors='lilac', horizontal=True,
-           empty_text='Sin datos para este desglose.'):
+           empty_text='Sin datos para este desglose.',
+           action_url='', action_label=''):
     """Sub-gráfico que se abre al pulsar un elemento del gráfico padre."""
-    return {
+    spec = {
         'title': title,
         'type': 'bar',
         'horizontal': horizontal,
@@ -43,9 +45,13 @@ def _level(title, labels, values, colors='lilac', horizontal=True,
         'empty': not labels or not any(values),
         'empty_text': empty_text,
     }
+    if action_url:
+        spec['action_url'] = action_url
+        spec['action_label'] = action_label or 'Filtrar'
+    return spec
 
 
-def _top_genre_level(games, title, limit=6):
+def _top_genre_level(games, title, limit=6, action_url='', action_label=''):
     """Desglose de géneros para un subconjunto de juegos."""
     genres = _genres_counter(games).most_common(limit)
     return _level(
@@ -53,6 +59,8 @@ def _top_genre_level(games, title, limit=6):
         [genre for genre, _ in genres],
         [count for _, count in genres],
         empty_text='Sin géneros registrados en este grupo.',
+        action_url=action_url,
+        action_label=action_label,
     )
 
 
@@ -404,6 +412,11 @@ def admin_stats():
     free_games = [game for game in games if game.is_free()]
     paid_games = [game for game in games if not game.is_free()]
 
+    panel_games_url = reverse('panel_games')
+    panel_users_url = reverse('panel_users')
+    panel_enterprises_url = reverse('panel_enterprises')
+    panel_library_url = reverse('panel_library')
+
     # Desglose por estudio dentro de cada género.
     genre_levels = {}
     for genre, _ in top_genres:
@@ -415,14 +428,22 @@ def admin_stats():
             [studio for studio, _ in studios],
             [count for _, count in studios],
             empty_text='Sin estudios registrados en este género.',
+            action_url=f'{panel_games_url}?{urlencode({"q": genre})}',
+            action_label=f'Filtrar «{genre}»',
         )
 
     price_levels = {
         'Gratis': _top_genre_level(
-            free_games, 'Géneros entre los juegos gratis'
+            free_games,
+            'Géneros entre los juegos gratis',
+            action_url=f'{panel_games_url}?price=free',
+            action_label='Ver gratis',
         ),
         'Pagos': _top_genre_level(
-            paid_games, 'Géneros entre los juegos pagos'
+            paid_games,
+            'Géneros entre los juegos pagos',
+            action_url=f'{panel_games_url}?price=paid',
+            action_label='Ver de pago',
         ),
     }
 
@@ -505,6 +526,8 @@ def admin_stats():
             'values': [count for _, count in top_genres],
             'colors': 'lime',
             'levels': genre_levels,
+            'action_url': panel_games_url,
+            'action_label': 'Ver juegos',
             'empty': not top_genres,
             'empty_text': 'No hay juegos en el catálogo.',
         },
@@ -517,6 +540,8 @@ def admin_stats():
             'values': [free, paid],
             'colors': ['lime', 'lilac'],
             'levels': price_levels,
+            'action_url': panel_games_url,
+            'action_label': 'Ver juegos',
             'empty': not games,
             'empty_text': 'No hay juegos en el catálogo.',
         },
@@ -528,6 +553,8 @@ def admin_stats():
             'labels': STATUS_VALUES,
             'values': [status_counts.get(status, 0) for status in STATUS_VALUES],
             'colors': ['muted', 'lime', 'lilac'],
+            'action_url': panel_library_url,
+            'action_label': 'Ver biblioteca',
             'empty': total_entries == 0,
             'empty_text': 'Todavía no hay juegos guardados.',
         },
@@ -540,6 +567,8 @@ def admin_stats():
             'values': user_values,
             'colors': 'lime',
             'levels': user_levels,
+            'action_url': panel_users_url,
+            'action_label': 'Ver usuarios',
             'empty': sum(user_values) == 0,
             'empty_text': 'Sin registros en los últimos 6 meses.',
         },
@@ -551,6 +580,8 @@ def admin_stats():
             'labels': [genre for genre, _ in top_genres[:8]],
             'values': [count for _, count in top_genres[:8]],
             'colors': 'lime',
+            'action_url': panel_games_url,
+            'action_label': 'Ver juegos',
             'empty': not top_genres,
             'empty_text': 'No hay géneros que dibujar.',
         },
@@ -563,6 +594,8 @@ def admin_stats():
             'values': decade_values,
             'colors': ['lime', 'lilac', 'muted', 'lime', 'lilac', 'muted'],
             'levels': decade_levels,
+            'action_url': panel_games_url,
+            'action_label': 'Ver juegos',
             'empty': not decade_labels,
             'empty_text': 'No hay años registrados.',
         },
@@ -573,6 +606,8 @@ def admin_stats():
             'type': 'bubble',
             'points': bubble_points,
             'colors': 'lilac',
+            'action_url': panel_games_url,
+            'action_label': 'Ver juegos',
             'empty': not bubble_points,
             'empty_text': 'No hay precios y años suficientes.',
         },
@@ -584,6 +619,8 @@ def admin_stats():
             'x_labels': registration_heatmap['x_labels'],
             'rows': registration_heatmap['rows'],
             'wide': True,
+            'action_url': panel_users_url,
+            'action_label': 'Ver usuarios',
             'empty': registration_heatmap['total'] == 0,
             'empty_text': 'Sin registros en el último año.',
         },
@@ -594,6 +631,8 @@ def admin_stats():
             'type': 'mosaic',
             'blocks': mosaic_blocks,
             'wide': True,
+            'action_url': panel_enterprises_url,
+            'action_label': 'Ver empresas',
             'empty': not mosaic_blocks,
             'empty_text': 'No hay estudios registrados.',
         },

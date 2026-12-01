@@ -251,7 +251,18 @@
         back.textContent = '← Volver';
         back.addEventListener('click', () => closeLevel(host));
 
-        head.append(title, back);
+        const actions = document.createElement('div');
+        actions.className = 'chart-level-actions';
+        if (level.action_url) {
+            const link = document.createElement('a');
+            link.className = 'panel-link chart-level-link';
+            link.href = level.action_url;
+            link.textContent = (level.action_label || 'Filtrar') + ' ↗';
+            actions.append(link);
+        }
+        actions.append(back);
+
+        head.append(title, actions);
         host.append(head);
 
         if (level.empty) {

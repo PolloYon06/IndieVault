@@ -19,6 +19,18 @@
         <a class="button ghost" href="{% url 'perfil' %}">Mi perfil</a>
     </div>
 
+    {% if kpis %}
+        <div class="kpi-grid" aria-label="Resumen personal">
+            {% for kpi in kpis %}
+                <a class="kpi-card" href="{{ kpi.href }}">
+                    <span class="kpi-label">{{ kpi.label }}</span>
+                    <strong class="kpi-value">{{ kpi.value }}</strong>
+                    <span class="kpi-note">{{ kpi.note }}</span>
+                </a>
+            {% endfor %}
+        </div>
+    {% endif %}
+
     <div class="player-progress-grid" aria-label="Rango comunitario y tasa de finalización">
         {% rank_progress user %}
 
